@@ -25,6 +25,16 @@ def normalize(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
+SEMANTIC_REVIEW_CHECKS = {
+    "sentence_boundaries",
+    "referents",
+    "negation_scope",
+    "logical_relations",
+    "hedging_quantifiers",
+    "terminology_and_protected_evidence",
+}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--translation", default="/app/output/translation.json")
@@ -63,6 +73,7 @@ def main() -> int:
 
     merged = 0
     errors: list[str] = []
+    semantic_reviews: dict[str, dict[str, Any]] = {}
     for batch_path in batch_paths:
         try:
             batch = read_json(batch_path)
@@ -83,6 +94,39 @@ def main() -> int:
                 f"{batch_path.name}: case_id {recorded_case_id!r} does not match translation"
             )
             continue
+        review = batch.get("review")
+        response_schema = str(batch.get("schema_version", "") or "")
+        if response_paths and response_schema == "translation-batch-response/v2":
+            if not isinstance(review, dict):
+                errors.append(
+                    f"{batch_path.name}: v2 response is missing the semantic review record"
+                )
+                continue
+            completed = review.get("completed") is True
+            checks = {
+                str(value)
+                for value in review.get("checks", [])
+                if isinstance(value, str)
+            }
+            missing_checks = sorted(SEMANTIC_REVIEW_CHECKS - checks)
+            findings = review.get("findings", [])
+            if not completed:
+                errors.append(
+                    f"{batch_path.name}: semantic review is not marked completed"
+                )
+                continue
+            if missing_checks:
+                errors.append(
+                    f"{batch_path.name}: semantic review is missing checks: "
+                    + ", ".join(missing_checks)
+                )
+                continue
+            if not isinstance(findings, list):
+                errors.append(
+                    f"{batch_path.name}: semantic review findings must be an array"
+                )
+                continue
+            semantic_reviews[expected_batch_id] = review
         for item in batch.get("units", []):
             if not isinstance(item, dict):
                 continue
@@ -123,6 +167,12 @@ def main() -> int:
             merged_ids.add(unit_id)
             merged += 1
 
+    if semantic_reviews:
+        prior_reviews = translation.get("semantic_reviews", {})
+        if not isinstance(prior_reviews, dict):
+            prior_reviews = {}
+        prior_reviews.update(semantic_reviews)
+        translation["semantic_reviews"] = prior_reviews
     write_json(translation_path, translation)
     pending = [
         unit.get("id")
@@ -138,6 +188,7 @@ def main() -> int:
         "response_mode": "compact" if response_paths else "in_place",
         "batch_count": len(batch_paths),
         "merged_units": merged,
+        "semantic_reviews_recorded": len(semantic_reviews),
         "pending_units": pending,
         "errors": errors,
         "translation": str(translation_path),

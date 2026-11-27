@@ -124,6 +124,7 @@ def main() -> int:
         "measurement_report",
         "measurement_markdown",
         "glossary_markdown",
+        "human_confirmation",
     }
     for name in required_artifacts:
         if not artifacts.get(name):

@@ -10,7 +10,7 @@ These files are a synthetic interface demonstration. They are not a formal compe
 - `illustrative-task.md`: one synthetic task, a complete invocation sequence, and an explicitly labelled sample output.
 - `illustrative-result.json`: the complete synthetic result object referenced by that task; it is not a formal case result.
 
-The smoke test copies the source into an isolated directory, prepares and audits the case, initializes and batches translation work, merges a source-preserving batch flow, finalizes the deliverables, and runs negative checks for a missing citation, changed number, missing basis, empty non-translatable text, source-preserving prose, and missing contract fields. It also validates the published bundle limits.
+The smoke test copies the source into an isolated directory, prepares and audits the case, initializes and batches translation work, requires the v2 semantic-review record, merges a source-preserving batch flow, finalizes the deliverables, and runs negative checks for a missing citation, changed or added number, summary substitution, table flattening, a lost caption panel, missing basis, empty non-translatable text, source-preserving prose, and missing contract fields. It also checks automatic reference/equation preservation and the published bundle limits.
 
 Run from the Skill root:
 

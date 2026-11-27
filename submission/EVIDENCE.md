@@ -1,6 +1,6 @@
 # Measured regression evidence
 
-This page records the reproducible local regression result for version `3.1.0`. It is method evidence only.
+This page records the reproducible local regression result for version `3.2.0`. It is method evidence only.
 
 ## What was measured
 
@@ -48,6 +48,9 @@ The result supports these implementation claims:
   are checked as preserved occurrences;
 - compact response files merge by stable unit ID, default omitted status to translated,
   and report an incomplete count until every required unit is merged;
+- v2 batch responses require a completed same-batch semantic review before merge;
+- regression checks detect added numbers, summary substitution, table flattening,
+  and missing caption panels;
 - the production evidence report and regression runner use the same metric logic;
 - all measured corrected outputs pass the declared acceptance checks.
 

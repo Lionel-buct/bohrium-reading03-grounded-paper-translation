@@ -1,8 +1,8 @@
 # Grounded Paper Translation Skill
 
-A portable scientific-translation workflow built for the Bohrium reading challenge. It turns an actual PDF, DOCX, or text paper into page-aware bilingual translation artifacts with controlled terminology, context-carrying long-document batches, protected scientific tokens, case-contract validation, and measured evidence.
+A portable scientific-translation workflow built for the Bohrium reading challenge. It turns an actual PDF, DOCX, or text paper into page-aware bilingual translation artifacts with controlled terminology, context-carrying long-document batches, same-batch semantic review, protected scientific tokens, case-contract validation, and measured evidence.
 
-Version: `3.1.0`
+Version: `3.2.0`
 
 ## What problem it solves
 
@@ -12,7 +12,10 @@ A general-purpose agent may produce fluent prose while dropping a citation, chan
 - one confirmed target per glossary term;
 - per-segment translation basis;
 - batch translation with surrounding context;
+- a mandatory second semantic pass over each batch before merge;
+- warnings for added numbers, summary substitution, collapsed sentence boundaries, flattened tables, and missing caption panels;
 - number, unit, formula, citation, URL/DOI, and cross-reference checks;
+- low-cost verbatim preservation of bibliographic entries and pure equations;
 - all case-specific `output_contract` fields merged at the top level of `result.json`;
 - `success` only after quality, contract, evidence, and delivery gates pass;
 - objective quality metrics and optional fair baseline comparison without fabricated scores.
@@ -116,7 +119,7 @@ python3 /skills/weekly-skill/scripts/init_translation.py \
   --output-dir /app/output
 ```
 
-Confirm relevant terminology in `glossary.json`. Set `status` to `confirmed` and `target` to the chosen rendering.
+Bibliographic entries after References/Bibliography and pure equation units are retained verbatim with a concrete basis, so requests stay focused on language-bearing prose. Confirm relevant terminology in `glossary.json`; set `status` to `confirmed` and `target` to the chosen rendering.
 
 For a selected-section task, map the requested pages or section headings to exact `p###-b###` IDs before filling translations. Include the requested heading and all body, caption, table-header, equation, and note units required by the range. Do not substitute the paper title or abstract. See [the illustrative call](examples/illustrative-task.md) for the full shape of the workflow.
 
@@ -133,7 +136,7 @@ python3 /skills/weekly-skill/scripts/prepare_batches.py \
   --max-chars 5000
 ```
 
-`batch-###.json` is read-only context. Fill only the matching `batch-###.response.json` with each unit's `id`, `translation`, `notes`, and `basis`; omit `status` for ordinary translated prose. Merge immediately after completing one response.
+`batch-###.json` is read-only context and includes a per-unit `quality_focus`. Translate the complete batch first, then perform a second semantic pass over sentence boundaries, referents, negation and quantifier scope, logical relations, hedging, terminology, tables, caption panels, and protected evidence. Fill each unit's `id`, `translation`, `notes`, and `basis`, set `review.completed` to `true`, list the six required review checks, and merge immediately. Omit `status` for ordinary translated prose. The v2 merger rejects a completed response without the semantic review record.
 
 Run `prepare_batches.py` once. It refuses to overwrite response templates that already contain work; use `--reset` only when intentionally discarding all batch progress.
 
@@ -195,6 +198,7 @@ The finalizer returns non-zero unless every gate passes. Read `finalize-report.j
 | `evidence-map.json` | Target segment to source-unit map |
 | `translation-progress.json` | Remaining-unit count, per-page completion, and next batch action |
 | `translation-check.json` | Blocking quality checks |
+| `human-confirmation.md` | Warning-level semantic risks with source and target excerpts |
 | `translation-evidence.json` | Measured coverage, terminology, and protected-token metrics |
 | `translation-evidence.md` | Human-readable metric summary |
 | `result.json` | Case ID, status, sources, uncertainties, artifacts, and all contract fields |
@@ -246,6 +250,7 @@ For a fair comparison, use the same source, glossary, case instruction, model, c
 - Re-enter platform OCR using `--ocr-dir`, preserve page numbering, and inspect missing-page warnings before claiming full coverage.
 - Preserve unreadable equations/tables as source evidence and mark uncertainty.
 - Keep reference entries unchanged when parsing fails.
+- Correct any table flattening, summary-like compression, added number, missing caption panel, or weakened logical relation identified in `human-confirmation.md`; if it remains unresolved, record it in `result.json.uncertainties`.
 - Return `partial` with a precise page/unit reason rather than guessing.
 - Save completed batches and merge-able work before the time or request budget ends.
 
@@ -264,11 +269,13 @@ The smoke test checks:
 - source extraction and stable unit IDs;
 - glossary/workspace initialization;
 - context-carrying batches;
+- required same-batch semantic review before merge;
 - end-to-end finalization;
 - page-level extraction auditing;
-- missing citation, changed number, missing basis, empty non-translatable units, source-preserving prose, and missing contract-field failures;
+- missing citation, changed or added number, summary substitution, table flattening, lost caption panel, missing basis, empty non-translatable units, source-preserving prose, and missing contract-field failures;
 - candidate-only terminology rejection;
-- source-preserving batch merge.
+- source-preserving batch merge and semantic-review rejection;
+- automatic verbatim preservation of reference entries and pure equations;
 - OCR page text entering the same page-aware pipeline.
 
 Validate the submission constraints separately:
@@ -290,7 +297,7 @@ Use [examples/illustrative-task.md](examples/illustrative-task.md) to see one in
 ## Limitations
 
 - OCR quality depends on the platform's OCR and source image quality.
-- Automatic checks prove protected evidence and structural coverage, not literary elegance or every semantic relation.
+- Automatic checks prove structural coverage and flag measurable semantic risks, but they do not prove literary elegance or resolve every referent, scope, or OCR ambiguity.
 - Table reconstruction from a text layer may require visual/manual review.
 - A numerical efficiency claim requires actual recorded run metadata.
 - A public GitHub bonus can only be claimed with a real public URL verified while signed out.

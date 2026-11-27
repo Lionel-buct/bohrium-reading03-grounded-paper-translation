@@ -17,6 +17,7 @@ The following conditions make `translation-check.json` fail:
 - a language-bearing prose unit contains no target-language text for a Chinese target.
 - a glossary contains candidate terms but no confirmed term when repeated technical terminology is present.
 - a selected-scope request substitutes a title, abstract, or unrelated units for the requested page/section range.
+- a long body paragraph is shortened so heavily that it looks like a summary rather than a complete translation.
 
 `source-audit.json` adds a visual-review queue for pages with no or sparse text. Those pages still require human or multimodal inspection and cannot be converted into full success by relabeling prose as `non_translatable`.
 
@@ -28,6 +29,14 @@ Warnings require human review but do not by themselves prove mistranslation:
 
 - the target contains very little target-language text for a long source unit;
 - the source contains a negation cue but the target lacks a recognized Chinese negation marker;
+- the target contains a number or extra occurrence absent from that source unit (`number_added`);
+- the source has clearly more sentence boundaries than the target (`sentence_boundaries_collapsed`);
+- the target is shorter than expected for a body paragraph but remains above the hard summary-substitution threshold;
+- a table-like unit appears to have lost row structure or columns (`table_structure_changed`);
+- a figure/table caption no longer contains a source-visible panel label such as `(A)` or `(B)`;
+- a source negation, hedging, conditional, concessive, or causal cue has no recognized target cue.
+
+`human-confirmation.md` lists each warning with its unit ID, source anchor, and source/target excerpts. Fix clear issues before release. If a warning is a false positive or an honest unresolved ambiguity, retain the evidence and record it in `result.json.uncertainties`.
 
 Candidate-only terminology is different: if repeated technical terms exist and no term is confirmed, the report emits an error rather than a warning. Mark irrelevant candidates `rejected`; do not leave the glossary in a state that looks complete but enforces nothing.
 
@@ -52,6 +61,8 @@ For every paragraph, compare the source and translation in `bilingual.md` and co
 11. A first-use abbreviation is introduced consistently.
 12. Selected units match the requested section or page range, including captions, table headers, equations, and notes required by the task.
 13. Any unreadable, conflicting, or absent evidence is explicitly marked.
+14. The translation is complete prose or table content, not a shortened gist.
+15. Added numbers have a source justification; no value is duplicated during formatting.
 
 Record the reason in the unit `basis`. Example forms:
 
@@ -71,6 +82,9 @@ Do not use a generic phrase such as “translated accurately” as the only basi
 - `basis_coverage`: non-skipped units with a concrete basis.
 - `glossary_consistency_rate`: confirmed-term mentions whose unit uses an accepted target.
 - `protected_tokens.rate`: retained number, unit, math, citation, cross-reference, and link occurrences divided by source occurrences.
+- `unexpected_number_occurrences`: target numbers not explainable by the corresponding source unit.
+- `sentence_retention_rate`: approximate target/source sentence-boundary ratio for prose and captions.
+- `table_units_checked` and `caption_units_checked`: units eligible for structural risk review.
 
 These are evidence metrics, not an invented benchmark score. Report a gain only when a same-source baseline translation is supplied. Use [rubric-evidence.md](rubric-evidence.md) for the fair comparison protocol.
 

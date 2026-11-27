@@ -219,6 +219,140 @@ def main() -> int:
         ), number_report
         checks.append("negative check detected a changed numeric value")
 
+        added_number = read_json(EXAMPLES / "illustrative-translation.json")
+        added_number["units"][2]["translation"] = added_number["units"][2][
+            "translation"
+        ].replace("（表 2）。", "（表 2，共 99 篇）。")
+        added_number_path = output_dir / "translation-added-number.json"
+        write_json(added_number_path, added_number)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(added_number_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ]
+        )
+        added_number_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "number_added"
+            for issue in added_number_report["issues"]
+        ), added_number_report
+        checks.append("semantic-risk check flagged a numeric value absent from the source")
+
+        long_source = " ".join(
+            [
+                "Accurate scientific translation requires the translator to preserve",
+                "sentence boundaries, referential links, negation scope, hedging strength,",
+                "quantified conditions, numerical values, units, citations, table labels,",
+                "figure panels, equations, and the precise direction of causal and",
+                "concessive relations. A compressed summary may appear fluent while",
+                "omitting qualifications that change the interpretation. The reviewer",
+                "should therefore compare every target sentence with the corresponding",
+                "source sentence, restore omitted evidence, and record any unresolved",
+                "ambiguity before the translation package is released.",
+            ]
+        )
+        summary_source = read_json(output_dir / "source-blocks.json")
+        summary_source["units"][1]["text"] = long_source
+        summary_source["units"][1]["char_count"] = len(long_source)
+        summary_source_path = output_dir / "source-blocks-summary-test.json"
+        write_json(summary_source_path, summary_source)
+        summary_translation = read_json(EXAMPLES / "illustrative-translation.json")
+        summary_translation["units"][1]["source"] = long_source
+        summary_translation["units"][1]["translation"] = "该研究强调翻译应准确。"
+        summary_translation["units"][1]["basis"] = "Negative test for summary substitution."
+        summary_path = output_dir / "translation-summary-substitution.json"
+        write_json(summary_path, summary_translation)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(summary_source_path),
+                "--translation",
+                str(summary_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        summary_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "summary_substitution_risk"
+            for issue in summary_report["issues"]
+        ), summary_report
+        checks.append("semantic-risk check rejected a long paragraph replaced by a summary")
+
+        table_caption_source = read_json(output_dir / "source-blocks.json")
+        table_caption_source["units"][1]["kind"] = "table"
+        table_caption_source["units"][1]["text"] = (
+            "| Dose | Response |\n"
+            "|---|---|\n"
+            "| 5 mg | 12% |\n"
+            "| 10 mg | 24% |"
+        )
+        table_caption_source["units"][1]["char_count"] = len(
+            table_caption_source["units"][1]["text"]
+        )
+        table_caption_source["units"][2]["kind"] = "caption"
+        table_caption_source["units"][2]["text"] = (
+            "Figure 1. (A) Control response. (B) Treated response."
+        )
+        table_caption_source["units"][2]["char_count"] = len(
+            table_caption_source["units"][2]["text"]
+        )
+        table_caption_source_path = output_dir / "source-blocks-table-caption-test.json"
+        write_json(table_caption_source_path, table_caption_source)
+        table_caption_translation = read_json(EXAMPLES / "illustrative-translation.json")
+        table_caption_translation["units"][1]["source"] = table_caption_source[
+            "units"
+        ][1]["text"]
+        table_caption_translation["units"][1]["translation"] = (
+            "A 组使用 5 mg 剂量，反应率为 12%；B 组使用 10 mg 剂量，反应率为 24%。"
+        )
+        table_caption_translation["units"][1]["basis"] = (
+            "Negative test: all values retained but the table was flattened."
+        )
+        table_caption_translation["units"][2]["source"] = table_caption_source[
+            "units"
+        ][2]["text"]
+        table_caption_translation["units"][2]["translation"] = "图1。（A）对照响应。"
+        table_caption_translation["units"][2]["basis"] = (
+            "Negative test: figure number and panel A retained, panel B omitted."
+        )
+        table_caption_translation_path = output_dir / "translation-table-caption-test.json"
+        write_json(table_caption_translation_path, table_caption_translation)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(table_caption_source_path),
+                "--translation",
+                str(table_caption_translation_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ]
+        )
+        table_caption_report = read_json(output_dir / "translation-check.json")
+        table_caption_codes = {
+            issue["code"] for issue in table_caption_report["issues"]
+        }
+        assert "table_structure_changed" in table_caption_codes, table_caption_report
+        assert "caption_panel_missing" in table_caption_codes, table_caption_report
+        checks.append("semantic-risk check flagged table flattening and a lost caption panel")
+
         no_basis = read_json(EXAMPLES / "illustrative-translation.json")
         no_basis["units"][0]["basis"] = ""
         no_basis_path = output_dir / "translation-no-basis.json"
@@ -389,6 +523,12 @@ def main() -> int:
         first_response = read_json(Path(batch_manifest["response_templates"][0]))
         assert first_batch["response_template"] == Path(batch_manifest["response_templates"][0]).name
         assert set(first_response["units"][0]) == {"id", "translation", "notes", "basis"}
+        assert first_response["review"] == {
+            "completed": False,
+            "checks": [],
+            "findings": [],
+        }
+        assert "quality_focus" in first_batch["units"][0]
         assert first_batch["instructions"][0].startswith("This batch file is read-only")
 
         batch_translation = read_json(batch_output / "translation.json")
@@ -416,6 +556,18 @@ def main() -> int:
             for unit in response["units"]:
                 unit["translation"] = source_by_id[unit["id"]]
                 unit["basis"] = "Compact response plumbing test; status intentionally omitted."
+            response["review"] = {
+                "completed": True,
+                "checks": [
+                    "sentence_boundaries",
+                    "referents",
+                    "negation_scope",
+                    "logical_relations",
+                    "hedging_quantifiers",
+                    "terminology_and_protected_evidence",
+                ],
+                "findings": [],
+            }
             write_json(response_path, response)
 
         protected_rerun = run(
@@ -468,6 +620,7 @@ def main() -> int:
         assert merge_report["merged_units"] == 6, merge_report
         merged = read_json(batch_output / "translation.json")
         assert all(unit["status"] == "translated" for unit in merged["units"])
+        assert len(merged["semantic_reviews"]) == 3
 
         status_after_merge = run(
             [
@@ -535,6 +688,71 @@ def main() -> int:
             {"page": 2, "reasons": ["no_extractable_text"]}
         ], ocr_audit
         checks.append("OCR page text enters the same page-aware unit and audit pipeline")
+
+        auto_source_path = temp / "auto-source.json"
+        auto_output = temp / "auto-output"
+        auto_output.mkdir()
+        write_json(
+            auto_source_path,
+            {
+                "schema_version": "source-blocks/v1",
+                "case_id": "auto-preserve-test",
+                "target_language": "zh-CN",
+                "units": [
+                    {"id": "p001-b001", "page": 1, "kind": "heading", "source_ref": "p.1 block 1", "text": "References"},
+                    {"id": "p001-b002", "page": 1, "kind": "body", "source_ref": "p.1 block 2", "text": "Smith J. 2024. Example title. Journal 12:34-56. doi:10.1000/example"},
+                    {"id": "p001-b003", "page": 1, "kind": "heading", "source_ref": "p.1 block 3", "text": "Appendix"},
+                    {"id": "p001-b004", "page": 1, "kind": "equation", "source_ref": "p.1 block 4", "text": "$$E=mc^2$$"},
+                    {"id": "p001-b005", "page": 1, "kind": "body", "source_ref": "p.1 block 5", "text": "Appendix discussion remains pending."},
+                ],
+            },
+        )
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "init_translation.py"),
+                "--source-blocks",
+                str(auto_source_path),
+                "--output-dir",
+                str(auto_output),
+            ]
+        )
+        auto_translation = read_json(auto_output / "translation.json")
+        auto_statuses = [unit["status"] for unit in auto_translation["units"]]
+        assert auto_statuses == ["pending", "preserved", "pending", "preserved", "pending"], auto_statuses
+        assert auto_translation["units"][1]["basis"]
+        assert auto_translation["units"][3]["basis"]
+        auto_glossary = read_json(auto_output / "glossary.json")
+        auto_glossary["terms"] = [
+            {
+                "source": "Journal",
+                "target": "期刊",
+                "status": "confirmed",
+                "count": 1,
+            }
+        ]
+        write_json(auto_output / "glossary.json", auto_glossary)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(auto_source_path),
+                "--translation",
+                str(auto_output / "translation.json"),
+                "--glossary",
+                str(auto_output / "glossary.json"),
+                "--output-dir",
+                str(auto_output),
+            ],
+            expected=1,
+        )
+        auto_report = read_json(auto_output / "translation-check.json")
+        assert not any(
+            issue["code"] == "glossary_term_missing"
+            for issue in auto_report["issues"]
+        ), auto_report
+        checks.append("reference entries and pure equations are preserved without a model request")
 
         illustrative_result = read_json(EXAMPLES / "illustrative-result.json")
         assert illustrative_result["illustrative_notice"].startswith("Synthetic")

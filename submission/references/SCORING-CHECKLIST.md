@@ -6,8 +6,10 @@ This checklist maps the public 100-point rubric to concrete artifacts. It is an 
 
 - [ ] Task completion: every required unit has a non-empty target and an honest status.
 - [ ] Correctness: terminology follows the confirmed glossary; negation, hedging, scope, references, equations, numbers, units, and citations match the source.
-- [ ] Completeness: headings, body paragraphs, captions, table headers, equation units, conclusions, and requested contract fields are covered.
+- [ ] Completeness: complete sentences and paragraphs, headings, captions, table headers and cells, equation units, conclusions, and requested contract fields are covered; no paragraph is replaced by a summary.
 - [ ] Verifiability: every segment has a page/block anchor and a concrete `basis`; unresolved items identify page and unit ID.
+- [ ] Semantic review: each v2 batch records sentence, referent, negation, relation, hedging, terminology, and protected-evidence checks before merge.
+- [ ] Warning review: `human-confirmation.md` issues are corrected or recorded in `result.json.uncertainties`.
 
 Evidence: `translation.json`, `bilingual.md`, `evidence-map.json`, `translation-progress.json`, `translation-check.json`, `translation-evidence.json`.
 
@@ -21,9 +23,9 @@ Evidence: `translation-evidence.json`, `benchmark-evidence.json`, `EVIDENCE.md`.
 
 ## Innovation gain - 15 points
 
-- [ ] New capability: stable page/block IDs, confirmed terminology lock, source-drift rejection, and protected scientific tokens are executable checks.
+- [ ] New capability: stable page/block IDs, confirmed terminology lock, same-batch semantic review, source-drift rejection, and protected scientific tokens are executable checks.
 - [ ] Method improvement: context-carrying batches preserve cross-page and cross-column continuity.
-- [ ] Innovation evidence: benchmark cases demonstrate terminology drift, evidence loss, and relation/negation failures under identical inputs.
+- [ ] Innovation evidence: benchmark cases demonstrate terminology drift, evidence loss, and relation/negation failures; smoke tests additionally cover summary substitution, added numbers, table flattening, and lost caption panels.
 
 Evidence: `scripts/`, `translation-check.json`, `benchmark-evidence.json`.
 

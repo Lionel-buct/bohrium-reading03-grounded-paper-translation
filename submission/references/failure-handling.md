@@ -15,10 +15,16 @@ The Skill must degrade honestly. A partial, traceable result is better than a co
 | Equation image or symbol unclear | math token missing/uncertain | Retain original image/glyph or LaTeX; mark uncertainty | page/equation number and original evidence |
 | Citation appears lost | `citation_not_preserved` | Restore exact marker or explain source defect | unit ID and restored marker |
 | Number/unit mismatch | `number_not_preserved` / `unit_not_preserved` | Recheck source and translation; correct or flag OCR error | unit ID and both values |
+| Added number | `number_added` | Remove the unexplained occurrence or document the source-grounded formatting reason | unit ID and extra value |
+| Summary-like compression | `summary_substitution_risk` / `translation_may_be_summary` | Translate the missing sentences; do not shorten a paragraph into a gist | unit ID and source/target length evidence |
+| Collapsed sentence inventory | `sentence_boundaries_collapsed` | Compare each source sentence and restore omitted propositions or visible boundaries | unit ID and sentence counts |
+| Table flattened to prose | `table_structure_changed` | Rebuild row/column order, headers, cells, values, and units; flag unreadable cells | unit ID and table number |
+| Caption panel lost | `caption_panel_missing` | Restore the exact panel label and identifier | unit ID and source panel |
 | Cross-reference mismatch | `cross_reference_not_preserved` | Restore identifier and target label | unit ID and source anchor |
 | Confirmed term absent | `glossary_term_missing` | Apply confirmed target or revise glossary only with evidence | term, unit, decision |
 | Source changes after extraction | `source-audit.json.workspace_warnings` hash or unit-ID mismatch | Rerun extraction; use `--force` only in a fresh/disposable workspace, or migrate reviewed units by stable ID | old/new hash and migration decision |
 | Batch source drift | exact source comparison | Reject merge for that unit; regenerate batch | batch file and unit ID |
+| Missing semantic review | v2 batch response has no completed review record | Re-read the source and corrected draft, complete all six checks, and set `review.completed` to true | batch ID and review record |
 | Prose marked non-translatable | target-language and content checks | Translate the prose, or retain and flag only genuinely non-language notation | unit ID and retained source notation |
 | Empty contract field | contract placeholder check | Fill from source evidence or mark not reported | field, search scope |
 | Missing renderer | render process failure | Keep editable artifact; use platform renderer | renderer error and artifact path |

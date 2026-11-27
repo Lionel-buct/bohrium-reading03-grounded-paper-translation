@@ -4,15 +4,18 @@ Grounded Paper Translation is a portable Skill for scientific paper translation 
 
 This repository is the public submission bundle for the Bohrium BUCT AI challenge (Reading 03: Literature Translation).
 
-Current bundle version: `3.1.0`.
+Current bundle version: `3.2.0`.
 
 ## Highlights
 
 - Stable page and block identifiers for source-grounded translation.
 - Terminology lock and glossary consistency checks.
 - Read-only context batches with compact response templates, context carry-over, and immediate merges.
+- A mandatory second semantic pass for each batch before merge.
 - Remaining-unit progress reporting and overwrite protection for completed response templates.
 - Protected-number, unit, formula, citation, URL/DOI, and cross-reference checks.
+- Warning-level checks for added numbers, summary substitution, collapsed sentence boundaries, flattened tables, and missing caption panels.
+- Actionable `human-confirmation.md` output for residual semantic risks.
 - Contract-aware `result.json` generation and delivery validation.
 - Reproducible benchmark scripts and measured regression evidence.
 - Graceful partial-result handling under a fixed execution budget.

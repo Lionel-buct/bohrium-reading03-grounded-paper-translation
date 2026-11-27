@@ -8,6 +8,32 @@ import json
 from pathlib import Path
 from typing import Any
 
+from check_translation import (
+    AUTHOR_YEAR_CITATION,
+    BRACKET_CITATION,
+    HEDGING_CUE,
+    LATEX_REFERENCE,
+    NEGATION_CUE,
+    REFERENCE_ENTRY,
+    RELATION_CUES,
+    SUPERSCRIPT_CITATION,
+    math_tokens,
+    number_tokens,
+    sentence_count,
+    table_like,
+    unit_tokens,
+)
+
+
+SEMANTIC_REVIEW_CHECKS = [
+    "sentence_boundaries",
+    "referents",
+    "negation_scope",
+    "logical_relations",
+    "hedging_quantifiers",
+    "terminology_and_protected_evidence",
+]
+
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -18,6 +44,38 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(
         json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+
+
+def quality_focus(unit: dict[str, Any]) -> list[str]:
+    text = str(unit.get("source", "") or "")
+    kind = str(unit.get("kind", "body") or "body")
+    flags: list[str] = []
+    if REFERENCE_ENTRY.search(text):
+        flags.append("reference_entry_preserve")
+    if kind == "caption":
+        flags.append("caption_id_and_panels")
+    if table_like(text, kind):
+        flags.append("table_rows_and_cells")
+    if sentence_count(text) >= 2:
+        flags.append("sentence_boundaries")
+    if NEGATION_CUE.search(text):
+        flags.append("negation_scope")
+    if HEDGING_CUE.search(text):
+        flags.append("hedging_strength")
+    if any(pattern.search(text) for pattern, _ in RELATION_CUES.values()):
+        flags.append("logical_relation_direction")
+    protected = (
+        BRACKET_CITATION.findall(text)
+        or LATEX_REFERENCE.findall(text)
+        or SUPERSCRIPT_CITATION.findall(text)
+        or AUTHOR_YEAR_CITATION.findall(text)
+        or math_tokens(text)
+        or number_tokens(text)
+        or unit_tokens(text)
+    )
+    if protected:
+        flags.append("protected_evidence_exact")
+    return flags
 
 
 def completed_response_templates(output_dir: Path) -> list[str]:
@@ -173,11 +231,15 @@ def main() -> int:
                 "This batch file is read-only source context. Do not rewrite it.",
                 f"Write the completed units to {response_name}, using the supplied response template.",
                 "For each unit, fill id, translation, and a concise concrete basis. status may be omitted for translated text.",
+                "Translate every sentence and paragraph. Do not summarize, omit, merge away, or add claims.",
+                "Preserve table row/column order and caption identifiers/panels; retain reference entries verbatim unless the task explicitly requires translating them.",
                 "Use preserved or non_translatable only for justified notation and identifiers; still retain non-empty target text.",
                 "Preserve citations, cross-references, equations, numbers, units, URLs, DOIs, identifiers, negation, hedging, and scope.",
+                "Before writing the response, perform a second semantic review of the draft against the source for the six semantic_review_checks. Correct every issue you find, then record the completed review.",
                 "Do not add claims that are absent from the source.",
                 "Complete every unit in this response; do not return a sample, summary, or partial batch unless a concrete source defect prevents it.",
             ],
+            "semantic_review_checks": SEMANTIC_REVIEW_CHECKS,
             "confirmed_glossary": confirmed_terms,
             "candidate_glossary": candidate_terms,
             "units": [
@@ -191,6 +253,7 @@ def main() -> int:
                     "status": unit.get("status", "pending"),
                     "notes": unit.get("notes", ""),
                     "basis": unit.get("basis", ""),
+                    "quality_focus": quality_focus(unit),
                 }
                 for unit in batch_units
             ],
@@ -203,9 +266,14 @@ def main() -> int:
         write_json(
             response_path,
             {
-                "schema_version": "translation-batch-response/v1",
+                "schema_version": "translation-batch-response/v2",
                 "batch_id": batch_id,
                 "case_id": translation.get("case_id"),
+                "review": {
+                    "completed": False,
+                    "checks": [],
+                    "findings": [],
+                },
                 "units": [
                     {
                         "id": unit.get("id"),
@@ -220,7 +288,7 @@ def main() -> int:
         response_templates.append(str(response_path))
 
     manifest = {
-        "schema_version": "translation-batches/v1",
+        "schema_version": "translation-batches/v2",
         "case_id": translation.get("case_id"),
         "status": "ready" if created else "complete",
         "pending_unit_count": len(pending),

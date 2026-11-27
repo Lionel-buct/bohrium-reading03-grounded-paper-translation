@@ -83,6 +83,35 @@ OCR can populate the same report, but OCR confidence does not waive visual revie
 
 For selected scope, use `"mode": "selected"` and list the exact source-unit IDs. Use `preserved` for intentionally unchanged source material and `non_translatable` for non-language material while still recording the retained notation in `translation`. Every required unit must contain non-empty target material. A non-empty extracted unit cannot be marked `skip`. `basis` is mandatory for all non-skipped units.
 
+## translation-batch-response/v2
+
+`prepare_batches.py` creates one compact response per batch. The source-bearing `batch-###.json` is read-only. Translate the batch, run a second semantic pass against the source, correct the draft, then fill the response:
+
+```json
+{
+  "schema_version": "translation-batch-response/v2",
+  "batch_id": "batch-001",
+  "case_id": "case-id",
+  "review": {
+    "completed": true,
+    "checks": [
+      "sentence_boundaries",
+      "referents",
+      "negation_scope",
+      "logical_relations",
+      "hedging_quantifiers",
+      "terminology_and_protected_evidence"
+    ],
+    "findings": []
+  },
+  "units": [
+    {"id": "p001-b001", "translation": "完整译文", "notes": "", "basis": "具体依据"}
+  ]
+}
+```
+
+`merge_batches.py` rejects a v2 response unless `review.completed` is `true`, all six checks are listed, and `findings` is an array. The record is evidence that the workflow required a second pass; deterministic quality checks still inspect the actual translation.
+
 ## glossary.json
 
 ```json
@@ -141,6 +170,7 @@ The final result writer copies these fields to the top level of `result.json`. M
     "source_audit": "source-audit.json",
     "glossary": "glossary.json",
     "glossary_markdown": "glossary.md",
+    "human_confirmation": "human-confirmation.md",
     "quality_report": "translation-check.json",
     "measurement_report": "translation-evidence.json",
     "measurement_markdown": "translation-evidence.md"
@@ -190,8 +220,12 @@ The report contains:
 - `metrics.basis_coverage`
 - `metrics.glossary_consistency_rate`
 - protected-token counts
+- `metrics.unexpected_number_occurrences`
+- `metrics.sentence_retention_rate`
+- `metrics.table_units_checked`
+- `metrics.caption_units_checked`
 
-Treat all error-level issues as blocking. Review warnings manually, including OCR uncertainty and missing-page records.
+Treat all error-level issues as blocking. Warning-level semantic risks are mirrored into `human-confirmation.md` with source anchors and excerpts. Review them before release; unresolved or accepted false positives belong in `result.json.uncertainties`.
 
 ## translation-evidence.json
 

@@ -37,6 +37,35 @@ STOPWORDS = {
     "were",
     "with",
 }
+REFERENCE_HEADINGS = {
+    "references",
+    "reference list",
+    "bibliography",
+    "literature cited",
+    "works cited",
+    "参考文献",
+}
+POST_REFERENCE_HEADINGS = {
+    "appendix",
+    "appendices",
+    "supplementary information",
+    "supplementary material",
+    "acknowledgements",
+    "acknowledgments",
+    "author contributions",
+    "data availability",
+    "code availability",
+    "competing interests",
+    "funding",
+    "附录",
+    "补充材料",
+    "致谢",
+    "作者贡献",
+    "数据可用性",
+    "代码可用性",
+    "利益冲突",
+    "资助",
+}
 
 
 def read_json(path: Path) -> Any:
@@ -102,6 +131,50 @@ def term_record(source: str, count: int, candidate_type: str) -> dict[str, Any]:
     }
 
 
+def heading_key(text: str) -> str:
+    value = re.sub(r"^\s*#{1,6}\s*", "", text).strip().casefold()
+    value = re.sub(r"\s+", " ", value)
+    return value.rstrip(".:：")
+
+
+def is_reference_heading(text: str) -> bool:
+    key = heading_key(text)
+    return any(
+        key == heading or key.startswith(f"{heading} ")
+        for heading in REFERENCE_HEADINGS
+    )
+
+
+def starts_post_reference_section(text: str) -> bool:
+    key = heading_key(text)
+    return any(
+        key == heading or key.startswith(f"{heading} ")
+        for heading in POST_REFERENCE_HEADINGS
+    )
+
+
+def automatic_preservation(
+    unit: dict[str, Any], in_references: bool
+) -> tuple[str, str, str] | None:
+    text = str(unit.get("text", "") or "")
+    kind = str(unit.get("kind", "body") or "body")
+    if not text.strip() or kind == "heading":
+        return None
+    if in_references:
+        return (
+            "preserved",
+            "Bibliographic reference retained verbatim so author order, year, journal, volume, pages, and DOI remain exact.",
+            "Reference entry preserved by default; translate only when the task explicitly requests it.",
+        )
+    if kind == "equation" and len(re.findall(r"[A-Za-z]{3,}", text)) <= 2:
+        return (
+            "preserved",
+            "Mathematical notation retained verbatim; symbols, indices, and operators were not paraphrased.",
+            "Equation-level unit preserved from the source.",
+        )
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-blocks", default="/app/output/source-blocks.json")
@@ -120,6 +193,38 @@ def main() -> int:
     units = [unit for unit in source.get("units", []) if isinstance(unit, dict)]
     target_language = args.target_language or source.get("target_language") or "zh-CN"
 
+    translation_units: list[dict[str, Any]] = []
+    auto_preserved = 0
+    in_references = False
+    for unit in units:
+        text = str(unit.get("text", "") or "")
+        is_heading = str(unit.get("kind", "body")) == "heading"
+        if is_heading and is_reference_heading(text):
+            in_references = True
+        elif in_references and is_heading and starts_post_reference_section(text):
+            in_references = False
+
+        preserved = automatic_preservation(unit, in_references)
+        status = preserved[0] if preserved else "pending"
+        translation_text = text if preserved else ""
+        basis = preserved[1] if preserved else ""
+        notes = preserved[2] if preserved else ""
+        if preserved:
+            auto_preserved += 1
+        translation_units.append(
+            {
+                "id": unit["id"],
+                "page": unit.get("page"),
+                "source_ref": unit.get("source_ref"),
+                "kind": unit.get("kind", "body"),
+                "source": text,
+                "translation": translation_text,
+                "status": status,
+                "notes": notes,
+                "basis": basis,
+            }
+        )
+
     translation = {
         "schema_version": "aligned-translation/v1",
         "case_id": source.get("case_id"),
@@ -134,20 +239,7 @@ def main() -> int:
             "concise basis for each completed segment, and preserve citations, cross-references, "
             "equations, numbers, units, identifiers, negation, hedging, and scope."
         ),
-        "units": [
-            {
-                "id": unit["id"],
-                "page": unit.get("page"),
-                "source_ref": unit.get("source_ref"),
-                "kind": unit.get("kind", "body"),
-                "source": unit.get("text", ""),
-                "translation": "",
-                "status": "pending",
-                "notes": "",
-                "basis": "",
-            }
-            for unit in units
-        ],
+        "units": translation_units,
     }
 
     target = output_dir / "translation.json"
@@ -217,6 +309,7 @@ def main() -> int:
                 "translation": str(target),
                 "glossary": str(glossary_path),
                 "units": len(units),
+                "auto_preserved_units": auto_preserved,
                 "glossary_candidates": len(candidates),
                 "target_language": target_language,
             },

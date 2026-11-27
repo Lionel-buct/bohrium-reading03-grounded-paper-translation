@@ -39,7 +39,7 @@ URL_OR_DOI = re.compile(
 )
 EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 NUMBER = re.compile(
-    r"(?<![\w.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+    r"(?<![A-Za-z0-9_.])[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
     r"(?:[eE][-+]?\d+)?(?:\s?%)?"
 )
 UNIT = re.compile(
@@ -76,6 +76,53 @@ REFERENCE_ENTRY = re.compile(
     re.IGNORECASE,
 )
 CJK = re.compile(r"[\u3400-\u9fff]")
+HEDGING_CUE = re.compile(
+    r"\b(?:may|might|could|suggest(?:s|ed|ing)?|indicate(?:s|d|ing)?|"
+    r"likely|potential(?:ly)?|possible|possibly|probably|appear(?:s|ed)?|"
+    r"seem(?:s|ed)?|tend(?:s|ed)?)\b",
+    re.IGNORECASE,
+)
+HEDGING_TARGET = re.compile(
+    r"可能|或许|也许|大概|似乎|看似|提示|表明|显示|估计|预测|有望|往往|通常|"
+    r"倾向|潜在|或可"
+)
+RELATION_CUES = {
+    "conditional": (
+        re.compile(r"\b(?:if|unless|provided that|only when|when|where)\b", re.IGNORECASE),
+        re.compile(r"如果|若|除非|只有当|仅当|在.{0,24}时|只要|前提"),
+    ),
+    "concessive": (
+        re.compile(r"\b(?:although|though|despite|whereas|while|even if)\b", re.IGNORECASE),
+        re.compile(r"虽然|尽管|即使|即便|然而|但是|但|而"),
+    ),
+    "causal": (
+        re.compile(
+            r"\b(?:because|due to|therefore|thus|hence|as a result|resulting in|"
+            r"so that|leads? to)\b",
+            re.IGNORECASE,
+        ),
+        re.compile(r"因为|由于|因此|所以|从而|导致|造成|以致|使得"),
+    ),
+}
+ABBREVIATION_DOT = re.compile(
+    r"\b(?:e\.g|i\.e|et al|vs|Fig|Figs|Eq|Eqs|Ref|Refs|Dr|Mr|Ms|No|approx)\.",
+    re.IGNORECASE,
+)
+TABLE_DELIMITER = re.compile(r"\||\t")
+PANEL_PAREN = re.compile(
+    r"(?:^|[\s,;:.])[（(](?P<labels>[A-H](?:\s*[,–—/-]\s*[A-H])*)[）)]"
+)
+PANEL_ID = re.compile(
+    r"\b(?:Figure|Fig\.?|Table)\s*\d+[A-H](?:\s*[,–—/-]\s*[A-H])?\b",
+    re.IGNORECASE,
+)
+REFERENCE_STOP_HEADING = re.compile(
+    r"^(?:appendix|appendices|supplementary information|supplementary material|"
+    r"acknowledgements?|author contributions|data availability|code availability|"
+    r"competing interests|funding|附录|补充材料|致谢|作者贡献|数据可用性|代码可用性|"
+    r"利益冲突|资助)(?:\s+[A-Z0-9].*)?$",
+    re.IGNORECASE,
+)
 VALID_STATUSES = {
     "translated",
     "preserved",
@@ -99,6 +146,7 @@ CROSS_REFERENCE_LABELS = {
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
 
 
 def normalize_space(value: str) -> str:
@@ -137,6 +185,73 @@ def number_tokens(text: str) -> list[str]:
 
 def unit_tokens(text: str) -> list[str]:
     return [match.group(0).replace("μ", "µ") for match in UNIT.finditer(text)]
+
+
+def sentence_count(text: str) -> int:
+    """Approximate sentence boundaries while ignoring common abbreviations and URLs."""
+    if not text.strip():
+        return 0
+    masked = ABBREVIATION_DOT.sub(" ABBR ", text)
+    masked = URL_OR_DOI.sub(" LINK ", masked)
+    masked = EMAIL.sub(" EMAIL ", masked)
+    parts = [
+        part.strip()
+        for part in re.split(r"(?<=[。！？])|(?<=[.!?])(?=\s|$)", masked)
+        if part.strip()
+    ]
+    return max(1, len(parts))
+
+
+def lexical_unit_count(text: str) -> int:
+    """Count CJK characters and Latin word tokens as a coarse completeness signal."""
+    return len(CJK.findall(text)) + len(
+        re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)*", text)
+    )
+
+
+def table_like(text: str, kind: str = "body") -> bool:
+    if kind == "table":
+        return True
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return False
+    delimiter_rows = sum(1 for line in lines if TABLE_DELIMITER.search(line))
+    if delimiter_rows >= 2:
+        return True
+    numeric_rows = sum(
+        1
+        for line in lines
+        if len(re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?%?", line)) >= 2
+    )
+    return numeric_rows >= 2 and numeric_rows >= max(2, len(lines) // 2)
+
+
+def table_content_rows(text: str) -> int:
+    return sum(1 for line in text.splitlines() if line.strip())
+
+
+def caption_panel_markers(text: str) -> list[str]:
+    markers: list[str] = []
+    for match in PANEL_PAREN.finditer(text):
+        markers.extend(re.findall(r"[A-H]", match.group("labels")))
+    markers.extend(PANEL_ID.findall(text))
+    return list(dict.fromkeys(markers))
+
+
+def target_has_panel_marker(target: str, marker: str) -> bool:
+    if len(marker) == 1:
+        return (
+            re.search(
+                rf"(?:[（(]\s*{re.escape(marker)}\s*[）)]|"
+                rf"(?<![A-Za-z]){re.escape(marker)}(?![A-Za-z]))",
+                target,
+            )
+            is not None
+        )
+    identifier_match = re.search(r"\d+[A-H]", marker, re.IGNORECASE)
+    if identifier_match:
+        return identifier_match.group(0).casefold() in target.casefold()
+    return marker.casefold() in target.casefold()
 
 
 def counts_are_preserved(
@@ -288,9 +403,13 @@ def reference_section_unit_ids(source_units: dict[str, dict[str, Any]]) -> set[s
         text = normalize_space(str(unit.get("text", ""))).casefold()
         kind = str(unit.get("kind", "body"))
         if kind == "heading" and re.fullmatch(
-            r"(?:references?|bibliography|literature cited|works cited|参考文献)", text
+            r"(?:references?|bibliography|literature cited|works cited|参考文献)(?:\s+.*)?",
+            text,
         ):
             in_references = True
+            continue
+        if in_references and kind == "heading" and REFERENCE_STOP_HEADING.search(text):
+            in_references = False
             continue
         if in_references:
             ids.add(str(unit.get("id")))
@@ -401,6 +520,11 @@ def main() -> int:
     protected_target_total = 0
     glossary_expected = 0
     glossary_satisfied = 0
+    unexpected_number_count = 0
+    sentence_pairs_checked = 0
+    sentence_retention_sum = 0.0
+    table_units_checked = 0
+    caption_units_checked = 0
     pending_ids: list[str] = []
     missing_basis_ids: list[str] = []
 
@@ -560,6 +684,29 @@ def main() -> int:
                 number_deltas,
             )
 
+        unexpected_number_deltas = {
+            value: target_number_counts[value] - count
+            for value, count in source_number_counts.items()
+            if target_number_counts[value] > count
+        }
+        unexpected_number_deltas.update(
+            {
+                value: count
+                for value, count in target_number_counts.items()
+                if value not in source_number_counts
+            }
+        )
+        if unexpected_number_deltas:
+            unexpected_number_count += sum(unexpected_number_deltas.values())
+            add_issue(
+                issues,
+                "warning",
+                "number_added",
+                "The translation contains numeric values or extra occurrences that are absent from this source unit; verify that no value was introduced or duplicated.",
+                unit_id,
+                unexpected_number_deltas,
+            )
+
         source_units_text = unit_tokens(source_text)
         target_units_text = unit_tokens(target_text)
         ok, missing_units = counts_are_preserved(source_units_text, target_units_text)
@@ -587,6 +734,10 @@ def main() -> int:
                     anchor["source"],
                 )
 
+        kind = str(source_unit.get("kind", "body"))
+        reference_like = bool(REFERENCE_ENTRY.search(source_text))
+        reference_like = reference_like or unit_id in reference_unit_ids
+
         if NEGATION_CUE.search(source_text) and not NEGATION_TARGET.search(target_text):
             add_issue(
                 issues,
@@ -595,6 +746,108 @@ def main() -> int:
                 "The source contains a negation cue; verify that the target preserves its scope.",
                 unit_id,
             )
+        if HEDGING_CUE.search(source_text) and not HEDGING_TARGET.search(target_text):
+            add_issue(
+                issues,
+                "warning",
+                "hedging_cue_absent",
+                "The source contains epistemic hedging; verify that the target has not strengthened a possibility into a fact.",
+                unit_id,
+            )
+        for family, (source_cue, target_cue) in RELATION_CUES.items():
+            if source_cue.search(source_text) and not target_cue.search(target_text):
+                add_issue(
+                    issues,
+                    "warning",
+                    f"{family}_cue_absent",
+                    "A source logical relation cue may be missing; preserve the same conditional, concessive, or causal relation.",
+                    unit_id,
+                )
+
+        prose_like = kind in {"body", "caption"} and not reference_like
+        if prose_like:
+            source_sentences = sentence_count(source_text)
+            target_sentences = sentence_count(target_text)
+            if source_sentences > 0 and target_sentences > 0:
+                sentence_pairs_checked += 1
+                sentence_retention_sum += min(
+                    1.0, target_sentences / source_sentences
+                )
+            if source_sentences >= 3 and target_sentences <= source_sentences // 2:
+                add_issue(
+                    issues,
+                    "warning",
+                    "sentence_boundaries_collapsed",
+                    "The translation has substantially fewer sentence boundaries than the source; verify that no sentence was summarized or omitted.",
+                    unit_id,
+                    {
+                        "source_sentences": source_sentences,
+                        "target_sentences": target_sentences,
+                    },
+                )
+            source_words = len(
+                re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)*", source_text)
+            )
+            target_units = lexical_unit_count(target_text)
+            if kind == "body" and source_words >= 50:
+                ratio = target_units / source_words
+                if ratio < 0.4:
+                    add_issue(
+                        issues,
+                        "error",
+                        "summary_substitution_risk",
+                        "The target is far too short relative to this source paragraph; translate the complete paragraph instead of summarizing it.",
+                        unit_id,
+                        {
+                            "source_words": source_words,
+                            "target_lexical_units": target_units,
+                            "ratio": round(ratio, 3),
+                        },
+                    )
+                elif ratio < 0.6:
+                    add_issue(
+                        issues,
+                        "warning",
+                        "translation_may_be_summary",
+                        "The target is short relative to this source paragraph; compare it sentence by sentence and restore any omitted content.",
+                        unit_id,
+                        {
+                            "source_words": source_words,
+                            "target_lexical_units": target_units,
+                            "ratio": round(ratio, 3),
+                        },
+                    )
+
+        if table_like(source_text, kind):
+            table_units_checked += 1
+            source_rows = table_content_rows(source_text)
+            target_rows = table_content_rows(target_text)
+            source_has_delimiter = TABLE_DELIMITER.search(source_text) is not None
+            target_has_delimiter = TABLE_DELIMITER.search(target_text) is not None
+            if target_rows < max(1, source_rows // 2) or (
+                source_has_delimiter and not target_has_delimiter
+            ):
+                add_issue(
+                    issues,
+                    "warning",
+                    "table_structure_changed",
+                    "A table-like source unit may have been flattened into prose; preserve row order, column labels, cell values, and units.",
+                    unit_id,
+                    {"source_rows": source_rows, "target_rows": target_rows},
+                )
+
+        if kind == "caption":
+            caption_units_checked += 1
+            for marker in caption_panel_markers(source_text):
+                if not target_has_panel_marker(target_text, marker):
+                    add_issue(
+                        issues,
+                        "warning",
+                        "caption_panel_missing",
+                        "A figure/table panel identifier in the caption is absent from the translation.",
+                        unit_id,
+                        marker,
+                    )
 
         target_language = (
             str(translation_document.get("target_language", ""))
@@ -602,11 +855,8 @@ def main() -> int:
             else ""
         )
         if target_language.lower().startswith("zh"):
-            kind = str(source_unit.get("kind", "body"))
             latin_words = re.findall(r"[A-Za-z]{2,}", source_text)
             cjk_count = len(CJK.findall(target_text))
-            reference_like = bool(REFERENCE_ENTRY.search(source_text))
-            reference_like = reference_like or unit_id in reference_unit_ids
             prose_like = kind in {"heading", "caption", "body"}
             if (
                 prose_like
@@ -654,6 +904,8 @@ def main() -> int:
             continue
         source_text = str(source_unit.get("text", ""))
         target_text = str(target_unit.get("translation", ""))
+        if unit_id in reference_unit_ids:
+            continue
         for term in glossary_terms:
             source_term = str(term.get("source", "")).strip()
             if not term_occurs(source_text, source_term):
@@ -701,7 +953,7 @@ def main() -> int:
         and (not args.strict or warning_count == 0)
     )
     report = {
-        "schema_version": "translation-check/v1",
+        "schema_version": "translation-check/v2",
         "case_id": source_document.get("case_id"),
         "status": "success" if accepted else "partial",
         "scope_mode": scope_mode,
@@ -732,6 +984,15 @@ def main() -> int:
             "protected_number_occurrences_retained": min(
                 protected_target_total, protected_source_total
             ),
+            "unexpected_number_occurrences": unexpected_number_count,
+            "sentence_pairs_checked": sentence_pairs_checked,
+            "sentence_retention_rate": (
+                round(sentence_retention_sum / sentence_pairs_checked, 4)
+                if sentence_pairs_checked
+                else 1.0
+            ),
+            "table_units_checked": table_units_checked,
+            "caption_units_checked": caption_units_checked,
         },
         "pending_units": pending_ids,
         "missing_basis_units": missing_basis_ids,
@@ -745,6 +1006,7 @@ def main() -> int:
             "glossary_consistent": glossary_expected == glossary_satisfied,
             "glossary_terms_confirmed": len(glossary_terms),
             "glossary_terms_candidate": candidate_count,
+            "semantic_warnings_require_review": warning_count,
             "warnings_require_review": warning_count,
         },
     }

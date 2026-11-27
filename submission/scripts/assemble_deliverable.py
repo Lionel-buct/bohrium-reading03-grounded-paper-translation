@@ -30,6 +30,11 @@ def markdown_cell(value: Any) -> str:
     return text.replace("|", "\\|") or "-"
 
 
+def excerpt(value: str, limit: int = 240) -> str:
+    text = re.sub(r"\s+", " ", value).strip()
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-blocks", default="/app/output/source-blocks.json")
@@ -225,6 +230,74 @@ def main() -> int:
         "\n".join(glossary_lines) + "\n", encoding="utf-8"
     )
 
+    check_path = output_dir / "translation-check.json"
+    check = read_json(check_path) if check_path.exists() else {}
+    warning_issues = [
+        issue
+        for issue in check.get("issues", [])
+        if isinstance(issue, dict) and issue.get("severity") == "warning"
+    ]
+    source_by_id = {
+        unit.get("id"): unit
+        for unit in source_units
+        if isinstance(unit, dict) and unit.get("id")
+    }
+    confirmation_lines = [
+        f"# Human confirmation list: {title}",
+        "",
+        (
+            "This file lists automated semantic-risk warnings. A warning is not a "
+            "confirmed mistranslation; compare the cited source and target before release."
+        ),
+        "",
+    ]
+    if warning_issues:
+        for index, issue in enumerate(warning_issues, start=1):
+            unit_id = str(issue.get("unit_id", "") or "")
+            source_unit = source_by_id.get(unit_id, {})
+            target_unit = target_by_id.get(unit_id, {})
+            confirmation_lines.extend(
+                [
+                    f"## {index}. `{issue.get('code', 'warning')}` · `{unit_id or 'case'}`",
+                    "",
+                    f"- Source anchor: {source_unit.get('source_ref', 'not available')}",
+                    f"- Check: {issue.get('message', '')}",
+                ]
+            )
+            evidence = issue.get("evidence")
+            if evidence is not None:
+                confirmation_lines.append(
+                    "- Evidence: `"
+                    + excerpt(json.dumps(evidence, ensure_ascii=False), 300)
+                    + "`"
+                )
+            if source_unit:
+                confirmation_lines.extend(
+                    [
+                        "",
+                        "**Source excerpt**",
+                        "",
+                        excerpt(str(source_unit.get("text", ""))),
+                        "",
+                        "**Target excerpt**",
+                        "",
+                        excerpt(str(target_unit.get("translation", ""))),
+                        "",
+                    ]
+                )
+    else:
+        confirmation_lines.extend(
+            [
+                "No automated semantic-risk warnings were raised.",
+                "",
+                "This does not prove literary quality or resolve every pronoun, scope, or OCR ambiguity; spot-check representative headings, body paragraphs, captions, tables, and equations.",
+            ]
+        )
+    confirmation_path = output_dir / "human-confirmation.md"
+    confirmation_path.write_text(
+        "\n".join(confirmation_lines).rstrip() + "\n", encoding="utf-8"
+    )
+
     print(
         json.dumps(
             {
@@ -232,6 +305,7 @@ def main() -> int:
                 "translation_markdown": str(clean_path),
                 "bilingual_markdown": str(bilingual_path),
                 "glossary_markdown": str(glossary_md_path),
+                "human_confirmation_markdown": str(confirmation_path),
                 "evidence_map": str(evidence_path),
                 "segments": len(evidence_segments),
                 "unresolved": unresolved,

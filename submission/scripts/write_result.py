@@ -50,6 +50,7 @@ def main() -> int:
     check = read_json(output_dir / "translation-check.json", {})
     evidence = read_json(output_dir / "evidence-map.json", {})
     glossary = read_json(output_dir / "glossary.json", {})
+    translation_document = read_json(output_dir / "translation.json", {})
 
     contract_results = (
         read_json(Path(args.contract_results), {}) if args.contract_results else {}
@@ -79,6 +80,7 @@ def main() -> int:
     evidence_report_path = output_dir / "translation-evidence.json"
     evidence_markdown_path = output_dir / "translation-evidence.md"
     glossary_markdown_path = output_dir / "glossary.md"
+    human_confirmation_path = output_dir / "human-confirmation.md"
     unresolved = int(evidence.get("unresolved_segments", 0) or 0)
     coverage = float(check.get("coverage", 0.0) or 0.0)
     basis_coverage = float(check.get("metrics", {}).get("basis_coverage", 0.0) or 0.0)
@@ -98,6 +100,7 @@ def main() -> int:
             quality_path,
             evidence_report_path,
             evidence_markdown_path,
+            human_confirmation_path,
         )
     )
     source_ok = source.get("status") != "failed" and bool(source.get("units"))
@@ -116,6 +119,30 @@ def main() -> int:
         )
     sources = user_sources or derived_sources
 
+    if not uncertainties:
+        for issue in check.get("issues", []):
+            if not isinstance(issue, dict) or issue.get("severity") != "warning":
+                continue
+            uncertainties.append(
+                {
+                    "unit_id": issue.get("unit_id"),
+                    "code": issue.get("code"),
+                    "message": issue.get("message"),
+                    "status": "requires_human_confirmation",
+                }
+            )
+        for unit in translation_document.get("units", []):
+            if not isinstance(unit, dict) or not str(unit.get("notes", "")).strip():
+                continue
+            uncertainties.append(
+                {
+                    "unit_id": unit.get("id"),
+                    "source_ref": unit.get("source_ref"),
+                    "message": str(unit.get("notes", "")).strip(),
+                    "status": "recorded_during_translation",
+                }
+            )
+
     verification = {
         "coverage": coverage,
         "translated_units": check.get("translated_unit_count"),
@@ -124,6 +151,9 @@ def main() -> int:
         "unresolved_segments": unresolved,
         "error_count": check.get("error_count"),
         "warning_count": check.get("warning_count"),
+        "semantic_warnings_require_review": check.get("acceptance", {}).get(
+            "semantic_warnings_require_review", check.get("warning_count")
+        ),
         "basis_coverage": basis_coverage,
         "protected_tokens_preserved": check.get("acceptance", {}).get(
             "protected_tokens_preserved"
@@ -158,6 +188,9 @@ def main() -> int:
             "measurement_report": "translation-evidence.json" if evidence_report_path.exists() else None,
             "measurement_markdown": "translation-evidence.md" if evidence_markdown_path.exists() else None,
             "glossary_markdown": "glossary.md" if glossary_markdown_path.exists() else None,
+            "human_confirmation": (
+                "human-confirmation.md" if human_confirmation_path.exists() else None
+            ),
         },
         "sources": sources,
         "change_records": changes,

@@ -8,15 +8,15 @@ This file maps the public scoring dimensions to executable evidence. It does not
 |---|---|---|
 | Actual completion | Actual source extraction; stable units; full/selected scope; compact response merge; remaining-unit reporting | `source-blocks.json`, `translation.json`, `translation-progress.json`, `evidence-map.json`, coverage metrics |
 | Source coverage audit | Per-page text density and a visual-review queue for sparse pages | `source-audit.json`, rendered review pages |
-| Correctness | Exact source preservation; confirmed terminology; protected-token checks; negation warning | `translation-check.json`, `bilingual.md`, per-unit `basis`, uncertainty records |
-| Completeness | Figure/table/equation/citation/unit checks; all required units accounted for | Error-level issue codes and coverage |
+| Correctness | Exact source preservation; confirmed terminology; protected-token checks; negation, hedging, and relation warnings; same-batch semantic review | `translation-check.json`, `bilingual.md`, per-unit `basis`, uncertainty records |
+| Completeness | Full-sentence translation checks; summary-substitution detection; figure/table/caption/equation/citation/unit checks; all required units accounted for | Error-level issue codes, semantic warnings, and coverage |
 | Verifiability | Page/block IDs, source hashes, bilingual alignment, basis per unit | `bilingual.md`, `evidence-map.json`, `result.json.sources` |
 | Quality gain | Same-source optional baseline comparison | `translation-evidence.json.comparison.delta` |
 | Efficiency gain | Small read-only batches, compact responses, immediate merges, and optional actual run metadata | `prepare_batches.py`, `translation_status.py`, `translation-evidence.json.run_metadata` |
 | Gain verifiability | Hash-linked measured inputs; explicit `not_measured` state | Evidence report hashes and notes |
-| New capability | Terminology enforcement, context-carrying batches, protected scientific tokens, contract hard gates | `check_translation.py`, `prepare_batches.py`, `check_delivery.py` |
+| New capability | Terminology enforcement, context-carrying batches, mandatory same-batch semantic review, protected scientific tokens, contract hard gates | `check_translation.py`, `prepare_batches.py`, `merge_batches.py`, `check_delivery.py` |
 | Method improvement | Deterministic prepare/translate/merge/finalize pipeline | Scripts and README workflow |
-| Innovation evidence | Metric deltas and failure detections | Evidence report and smoke-test negative cases |
+| Innovation evidence | Metric deltas and failure detections for summary substitution, added numbers, table flattening, and lost caption panels | Evidence report and smoke-test negative cases |
 | Invocation and usability | Valid frontmatter, trigger description, CLI entry points, field schemas | `SKILL.md`, `README.md`, examples |
 | Stability | Hash checks, source drift checks, contract validation, repeatable smoke test | `merge_batches.py`, `check_delivery.py`, `smoke_test.py` |
 | Exception handling | OCR/render fallback through `--ocr-dir`, missing-page audit, partial status, uncertainty and change records | `failure-handling.md`, `source-audit.json`, result fields |
@@ -73,6 +73,7 @@ The workflow reduces repeated manual steps by:
 - generating a reusable glossary workspace;
 - carrying context across batches;
 - merging by stable IDs;
+- requiring one second semantic pass per batch without another model request;
 - assembling bilingual and clean outputs automatically;
 - validating evidence and contract fields before delivery.
 

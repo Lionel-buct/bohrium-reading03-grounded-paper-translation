@@ -1,8 +1,8 @@
 ---
 name: grounded-paper-translation
-description: Translate and analyze scientific papers with page-level provenance, enforced terminology, bilingual alignment, long-document batching, and preservation checks for citations, equations, numbers, units, and cross-references. Use for full-paper or selected-section translation, bilingual readers, terminology-controlled translation, translation QA, and source-grounded scientific reading. 文献翻译、双语对照、术语表、长文分段续译、引用与公式核验、科研论文阅读与译后检查。
+description: Translate and analyze scientific papers with page-level provenance, enforced terminology, bilingual alignment, long-document batching, same-batch semantic review, and preservation checks for citations, equations, numbers, units, tables, caption panels, and cross-references. Use for full-paper or selected-section translation, bilingual readers, terminology-controlled translation, translation QA, and source-grounded scientific reading. 文献翻译、双语对照、术语表、长文分段续译、引用与公式核验、科研论文阅读与译后检查。
 metadata:
-  version: "3.1.0"
+  version: "3.2.0"
 ---
 
 # Grounded Paper Translation
@@ -28,7 +28,7 @@ Execution discipline:
 
 1. Spend at most 10% of the budget on inspection and setup.
 2. Translate the highest-risk units first: title, abstract, headings, captions, equations, tables, conclusions, and units containing citations, numbers, negation, or hedging.
-3. Translate one small batch at a time, write only its compact response template, and merge it immediately.
+3. Translate one small batch at a time, perform the required second semantic pass over the same batch, write its compact response, and merge it immediately.
 4. Run the progress reporter after each merge and finish the remaining units in descending count order.
 5. Use one targeted terminology pass over the 8-15 highest-impact repeated terms; do not spend requests re-reviewing every extracted candidate.
 6. Reserve the final 10% of the budget for `finalize_case.py` and contract repair. Never spend it on optional rendering, prose polishing, or a baseline rerun.
@@ -38,7 +38,7 @@ Execution discipline:
 
 Optimize the public 100-point rubric in this order:
 
-- **Actual effect (40):** translate every required unit, preserve scientific evidence, and provide a page/block anchor and concrete `basis` for each unit.
+- **Actual effect (40):** produce a complete sentence/paragraph-level translation, not a summary; preserve scientific evidence; and provide a page/block anchor and concrete `basis` for each unit.
 - **Use gain (25):** make terminology enforcement, cross-page continuity, and protected-token checks executable rather than descriptive. If a same-source baseline is available, pass it to the finalizer; otherwise report `not_measured` and use the packaged benchmark as method evidence, never as an invented score.
 - **Innovation gain (15):** demonstrate the stable-ID, terminology-lock, context-carrying batch, and protected-token gates with the scripts and benchmark.
 - **Reliability (10):** use the provided OCR/render fallback, explicit source-drift detection, partial status, and page-level uncertainty records.
@@ -121,7 +121,7 @@ python3 /skills/weekly-skill/scripts/init_translation.py \
   --output-dir /app/output
 ```
 
-This creates `/app/output/translation.json` and `/app/output/glossary.json`. Confirm the relevant terms in `glossary.json` by setting `status` to `confirmed` and giving one fixed `target`. Candidates remain advisory; confirmed terms are enforced.
+This creates `/app/output/translation.json` and `/app/output/glossary.json`. Bibliographic entries after a References/Bibliography heading and pure equation units are retained verbatim with a concrete basis so requests stay focused on language-bearing prose. Confirm the relevant terms in `glossary.json` by setting `status` to `confirmed` and giving one fixed `target`. Candidates remain advisory; confirmed terms are enforced.
 
 If the source contains repeated technical terms, a glossary made only of `candidate` entries is a blocking error, not a completed terminology step. Confirm each relevant term with a source-grounded target; mark clear false positives `rejected`. Candidate-only terminology cannot produce `success`.
 
@@ -151,15 +151,27 @@ python3 /skills/weekly-skill/scripts/prepare_batches.py \
   --max-chars 5000
 ```
 
-Each `batch-###.json` is read-only source context and carries surrounding source context plus the confirmed glossary. Do not rewrite it or repeat its source fields. Write the compact result to the matching `batch-###.response.json` template:
+Each `batch-###.json` is read-only source context and carries surrounding source context, a per-unit `quality_focus`, and the confirmed glossary. Do not rewrite it or repeat its source fields. Translate the complete batch first, then perform a second semantic pass against the source. Write the corrected compact result to the matching `batch-###.response.json` template:
 
 Prepare batches once. After a response contains work, rerunning `prepare_batches.py` stops with an error to protect it; use `--reset` only when you intentionally discard all existing response work.
 
 ```json
 {
-  "schema_version": "translation-batch-response/v1",
+  "schema_version": "translation-batch-response/v2",
   "batch_id": "batch-001",
   "case_id": "original-case-id",
+  "review": {
+    "completed": true,
+    "checks": [
+      "sentence_boundaries",
+      "referents",
+      "negation_scope",
+      "logical_relations",
+      "hedging_quantifiers",
+      "terminology_and_protected_evidence"
+    ],
+    "findings": []
+  },
   "units": [
     {
       "id": "p004-b003",
@@ -171,7 +183,9 @@ Prepare batches once. After a response contains work, rerunning `prepare_batches
 }
 ```
 
-Omit `status` for ordinary translated prose; the merger defaults it to `translated`. Add `preserved` or `non_translatable` only when justified, and still provide non-empty target material. `basis` is required for every non-skipped unit. It must explain the concrete translation decision, not merely say "accurate translation." Mention relevant terminology, negation or scope, and protected citations/equations/numbers when present.
+The second pass must compare every source sentence with its draft, fix omissions or summary-like compression, check pronouns, negation and quantifier scope, causal/concessive/conditional direction, hedging strength, terminology, tables, caption panels, and protected evidence, and only then set `review.completed` to `true`. Record any honestly unresolved item in `review.findings`; do not use the review record as a substitute for correcting clear errors.
+
+Omit `status` for ordinary translated prose; the merger defaults it to `translated`. Add `preserved` or `non_translatable` only when justified, and still provide non-empty target material. `basis` is required for every non-skipped unit. It must explain the concrete translation decision, not merely say "accurate translation." Mention relevant terminology, negation or scope, tables/caption panels, and protected citations/equations/numbers when present. A v2 response without the completed semantic review is rejected by the merger.
 
 Merge the current response as soon as it is complete:
 
@@ -205,12 +219,16 @@ Every required unit, including `preserved` and `non_translatable`, must contain 
 
 Translation rules:
 
+- Translate complete sentences and paragraphs; never replace a unit with a summary, paraphrase, or one-sentence gist.
+- Keep source paragraph and sentence boundaries visible. Joining clauses is acceptable only when no proposition, qualification, or logical relation is lost.
 - Preserve meaning, logical relation, negation, hedging, qualifiers, and scope.
 - Preserve `[12]`, `\cite{key}`, author-year citations, and every citation marker.
 - Preserve equations, mathematical notation, numbers, units, percentages, sample sizes, and uncertainty.
 - Preserve `Figure 2`, `Table 3`, `Eq. (1)`, `Section 2.1`, and appendix/supplementary identifiers, adapting the label to Chinese when appropriate.
 - Keep gene/protein names, formulas, software names, dataset IDs, and abbreviations when the source treats them as names.
-- Translate captions while retaining panel letters and figure/table identifiers.
+- Translate captions while retaining panel letters and figure/table identifiers. Keep source-visible `(A)`, `(B)`, ranges, and combined panel labels.
+- For tables, preserve row and column order, headers, cell values, units, and empty/uncertain cells. Do not flatten a table into an explanatory paragraph.
+- Keep bibliographic reference entries verbatim by default so author order, year, journal, volume, pages, and DOI cannot drift. Translate them only when the task explicitly asks for it.
 - Keep one confirmed target rendering for each term across headings, body, captions, and conclusions.
 - Record source contradictions and unreadable symbols instead of smoothing them away.
 
@@ -260,6 +278,7 @@ Expected outputs include:
 - `evidence-map.json`: target segment to source-unit mapping.
 - `translation-progress.json`: remaining units, per-page completion, and next batch action.
 - `translation-check.json`: hard quality gates.
+- `human-confirmation.md`: actionable warning list with source/target excerpts for semantic risks.
 - `translation-evidence.json` and `.md`: measured quality metrics and optional baseline delta.
 - `result.json`: status, sources, uncertainties, contract fields, and artifact paths.
 - `delivery-check.json`: final package validation.
@@ -280,18 +299,22 @@ A successful package has:
 - confirmed terminology applied consistently to every source unit containing that term;
 - repeated technical terminology confirmed or explicitly rejected, never left candidate-only;
 - mathematical expressions, citations, cross-references, URLs/DOIs, numbers, and units preserved;
+- no unexplained added number, summary-like long paragraph, collapsed sentence inventory, flattened table, or missing caption panel;
+- every semantic warning either corrected or recorded in `human-confirmation.md` and `result.json.uncertainties`;
 - a non-empty value for every required case-specific contract field;
 - clean and bilingual deliverables plus a glossary and evidence map;
 - measured evidence without invented benchmark values;
 - `result.json -> status` equal to `success` only after every gate passes.
 
-The quality checker intentionally treats missing numbers, units, citations, math, and cross-references as errors. A fluent translation that loses evidence is not accepted.
+The quality checker treats missing numbers, units, citations, math, and cross-references as errors. Added numbers, sentence-count collapse, summary-like compression, table flattening, weak negation/hedging/relation cues, and missing caption panels are review warnings. Fix them before release unless the bilingual source/target review justifies retaining them; record the residual item honestly.
 
 ## Failure handling
 
 - If extraction has no text, render pages and use OCR. Mark uncertain glyphs and affected cells.
 - If extraction has no usable text layer, write one numbered OCR text file per page and rerun `prepare_case.py --ocr-dir /app/work/ocr-pages`; inspect every missing-page warning.
 - If a table cannot be reconstructed, preserve its source reference and clearly identify cells requiring human confirmation.
+- If `table_structure_changed` appears, restore row/column order and cell values instead of explaining the table in prose.
+- If `number_added`, `sentence_boundaries_collapsed`, `translation_may_be_summary`, or `caption_panel_missing` appears, compare the exact source and target excerpts in `human-confirmation.md` and revise the unit.
 - If a formula is an image or unreadable, keep the original reference/glyph and mark an uncertainty; never guess.
 - If a reference entry cannot be parsed, preserve the original reference and mark it `preserved`.
 - If a source is incomplete, contradictory, mixed-language, or lacks a requested item, return `partial` with page/unit-level reasons.

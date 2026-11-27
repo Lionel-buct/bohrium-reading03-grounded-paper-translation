@@ -20,14 +20,40 @@ def write_json(path: Path, value: Any) -> None:
     )
 
 
+def completed_response_templates(output_dir: Path) -> list[str]:
+    completed: list[str] = []
+    for path in sorted(output_dir.glob("batch-*.response.json")):
+        try:
+            response = read_json(path)
+        except (OSError, json.JSONDecodeError):
+            continue
+        for unit in response.get("units", []) if isinstance(response, dict) else []:
+            if not isinstance(unit, dict):
+                continue
+            status = str(unit.get("status", "pending") or "pending").lower()
+            if (
+                str(unit.get("translation", "") or "").strip()
+                or str(unit.get("basis", "") or "").strip()
+                or status not in {"", "pending"}
+            ):
+                completed.append(str(path))
+                break
+    return completed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--translation", default="/app/output/translation.json")
     parser.add_argument("--glossary", default="/app/output/glossary.json")
     parser.add_argument("--output-dir", default="/app/work/translation-batches")
-    parser.add_argument("--max-units", type=int, default=12)
-    parser.add_argument("--max-chars", type=int, default=7000)
+    parser.add_argument("--max-units", type=int, default=8)
+    parser.add_argument("--max-chars", type=int, default=5000)
     parser.add_argument("--include-completed", action="store_true")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Replace batch work even when response templates already contain work.",
+    )
     args = parser.parse_args()
 
     translation = read_json(Path(args.translation))
@@ -65,17 +91,24 @@ def main() -> int:
     for unit in units:
         if not isinstance(unit, dict) or unit.get("id") not in required:
             continue
-        if not args.include_completed and str(unit.get("translation", "")).strip():
+        translation_text = str(unit.get("translation", "")).strip()
+        status = str(unit.get("status", "pending")).strip().lower()
+        finalized = translation_text and status not in {"pending", "unresolved"}
+        if not args.include_completed and finalized:
             continue
-        if not args.include_completed and str(unit.get("status", "pending")).lower() in {
-            "skip",
-            "non_translatable",
-        }:
+        if not args.include_completed and status in {"skip", "non_translatable"}:
             continue
         pending.append(unit)
 
     output_dir = Path(args.output_dir)
     if output_dir.exists():
+        completed = completed_response_templates(output_dir)
+        if completed and not args.reset:
+            raise SystemExit(
+                "Existing response templates contain work: "
+                + ", ".join(completed)
+                + ". Merge them first; use --reset only to discard this work."
+            )
         for old in output_dir.glob("batch-*.json"):
             old.unlink()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -97,9 +130,12 @@ def main() -> int:
     if current:
         batches.append(current)
 
+    total_pending_chars = sum(len(str(unit.get("source", ""))) for unit in pending)
     created: list[str] = []
+    response_templates: list[str] = []
     for index, batch_units in enumerate(batches, start=1):
         batch_id = f"batch-{index:03d}"
+        response_name = f"{batch_id}.response.json"
         first = batch_units[0].get("source_ref")
         last = batch_units[-1].get("source_ref")
         first_index = unit_positions.get(str(batch_units[0].get("id")), 0)
@@ -109,6 +145,7 @@ def main() -> int:
         payload = {
             "schema_version": "translation-batch/v1",
             "batch_id": batch_id,
+            "response_template": response_name,
             "case_id": translation.get("case_id"),
             "target_language": translation.get("target_language", "zh-CN"),
             "range": {"first": first, "last": last},
@@ -133,11 +170,13 @@ def main() -> int:
                 if isinstance(unit, dict)
             ],
             "instructions": [
-                "Translate every unit below from its exact source text.",
-                "Fill translation, status, notes, and basis for every unit.",
+                "This batch file is read-only source context. Do not rewrite it.",
+                f"Write the completed units to {response_name}, using the supplied response template.",
+                "For each unit, fill id, translation, and a concise concrete basis. status may be omitted for translated text.",
+                "Use preserved or non_translatable only for justified notation and identifiers; still retain non-empty target text.",
                 "Preserve citations, cross-references, equations, numbers, units, URLs, DOIs, identifiers, negation, hedging, and scope.",
                 "Do not add claims that are absent from the source.",
-                "Use status translated for completed text, preserved for intentionally unchanged notation, non_translatable for identifiers, and pending only if not completed.",
+                "Complete every unit in this response; do not return a sample, summary, or partial batch unless a concrete source defect prevents it.",
             ],
             "confirmed_glossary": confirmed_terms,
             "candidate_glossary": candidate_terms,
@@ -160,16 +199,46 @@ def main() -> int:
         write_json(target, payload)
         created.append(str(target))
 
+        response_path = output_dir / response_name
+        write_json(
+            response_path,
+            {
+                "schema_version": "translation-batch-response/v1",
+                "batch_id": batch_id,
+                "case_id": translation.get("case_id"),
+                "units": [
+                    {
+                        "id": unit.get("id"),
+                        "translation": "",
+                        "notes": "",
+                        "basis": "",
+                    }
+                    for unit in batch_units
+                ],
+            },
+        )
+        response_templates.append(str(response_path))
+
     manifest = {
         "schema_version": "translation-batches/v1",
         "case_id": translation.get("case_id"),
+        "status": "ready" if created else "complete",
         "pending_unit_count": len(pending),
+        "total_pending_chars": total_pending_chars,
+        "max_units_per_batch": max(1, args.max_units),
+        "max_source_chars_per_batch": max(1, args.max_chars),
         "batch_count": len(created),
         "batches": created,
+        "response_templates": response_templates,
+        "next_action": (
+            f"Complete {response_templates[0]} and merge it before creating the next response."
+            if response_templates
+            else "All scoped units already contain translations; run translation_status.py."
+        ),
     }
     write_json(output_dir / "manifest.json", manifest)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
-    return 0 if created else 1
+    return 0
 
 
 if __name__ == "__main__":

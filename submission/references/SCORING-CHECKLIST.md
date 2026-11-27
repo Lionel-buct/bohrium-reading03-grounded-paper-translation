@@ -9,7 +9,7 @@ This checklist maps the public 100-point rubric to concrete artifacts. It is an 
 - [ ] Completeness: headings, body paragraphs, captions, table headers, equation units, conclusions, and requested contract fields are covered.
 - [ ] Verifiability: every segment has a page/block anchor and a concrete `basis`; unresolved items identify page and unit ID.
 
-Evidence: `translation.json`, `bilingual.md`, `evidence-map.json`, `translation-check.json`, `translation-evidence.json`.
+Evidence: `translation.json`, `bilingual.md`, `evidence-map.json`, `translation-progress.json`, `translation-check.json`, `translation-evidence.json`.
 
 ## Use gain - 25 points
 

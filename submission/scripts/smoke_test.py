@@ -380,15 +380,79 @@ def main() -> int:
             ]
         )
         batch_manifest = read_json(batch_work / "translation-batches" / "manifest.json")
-        for batch_file in batch_manifest["batches"]:
-            batch_path = Path(batch_file)
-            batch = read_json(batch_path)
-            for unit in batch["units"]:
-                unit["translation"] = unit["source"]
-                unit["status"] = "preserved"
-                unit["basis"] = "Source-preserving batch plumbing test."
-            write_json(batch_path, batch)
-        run(
+        assert batch_manifest["status"] == "ready", batch_manifest
+        assert batch_manifest["max_units_per_batch"] == 2, batch_manifest
+        assert len(batch_manifest["batches"]) == 3, batch_manifest
+        assert len(batch_manifest["response_templates"]) == 3, batch_manifest
+        assert all(Path(path).exists() for path in batch_manifest["response_templates"])
+        first_batch = read_json(Path(batch_manifest["batches"][0]))
+        first_response = read_json(Path(batch_manifest["response_templates"][0]))
+        assert first_batch["response_template"] == Path(batch_manifest["response_templates"][0]).name
+        assert set(first_response["units"][0]) == {"id", "translation", "notes", "basis"}
+        assert first_batch["instructions"][0].startswith("This batch file is read-only")
+
+        batch_translation = read_json(batch_output / "translation.json")
+        source_by_id = {unit["id"]: unit["source"] for unit in batch_translation["units"]}
+        status_before = run(
+            [
+                sys.executable,
+                str(SCRIPTS / "translation_status.py"),
+                "--translation",
+                str(batch_output / "translation.json"),
+                "--batch-dir",
+                str(batch_work / "translation-batches"),
+                "--output-dir",
+                str(batch_output),
+            ],
+            expected=1,
+        )
+        initial_progress = json.loads(status_before.stdout)
+        assert initial_progress["pending_units"] == 6, initial_progress
+        assert initial_progress["next_action"].endswith("batch-001.response.json.")
+
+        for response_file in batch_manifest["response_templates"]:
+            response_path = Path(response_file)
+            response = read_json(response_path)
+            for unit in response["units"]:
+                unit["translation"] = source_by_id[unit["id"]]
+                unit["basis"] = "Compact response plumbing test; status intentionally omitted."
+            write_json(response_path, response)
+
+        protected_rerun = run(
+            [
+                sys.executable,
+                str(SCRIPTS / "prepare_batches.py"),
+                "--translation",
+                str(batch_output / "translation.json"),
+                "--glossary",
+                str(batch_output / "glossary.json"),
+                "--output-dir",
+                str(batch_work / "translation-batches"),
+            ],
+            expected=1,
+        )
+        assert "Existing response templates contain work" in protected_rerun.stderr
+
+        status_after = run(
+            [
+                sys.executable,
+                str(SCRIPTS / "translation_status.py"),
+                "--translation",
+                str(batch_output / "translation.json"),
+                "--batch-dir",
+                str(batch_work / "translation-batches"),
+                "--output-dir",
+                str(batch_output),
+            ],
+            expected=1,
+        )
+        final_progress = json.loads(status_after.stdout)
+        assert final_progress["status"] == "incomplete", final_progress
+        assert final_progress["pending_units"] == 6, final_progress
+        assert final_progress["response_templates"]["complete_response_batch_count"] == 3
+        assert "Merge the completed response template(s)" in final_progress["next_action"]
+
+        merge_output = run(
             [
                 sys.executable,
                 str(SCRIPTS / "merge_batches.py"),
@@ -399,9 +463,28 @@ def main() -> int:
                 "--strict",
             ]
         )
+        merge_report = json.loads(merge_output.stdout)
+        assert merge_report["response_mode"] == "compact", merge_report
+        assert merge_report["merged_units"] == 6, merge_report
         merged = read_json(batch_output / "translation.json")
-        assert all(unit["status"] == "preserved" for unit in merged["units"])
-        checks.append("completed batches merged back without source drift")
+        assert all(unit["status"] == "translated" for unit in merged["units"])
+
+        status_after_merge = run(
+            [
+                sys.executable,
+                str(SCRIPTS / "translation_status.py"),
+                "--translation",
+                str(batch_output / "translation.json"),
+                "--batch-dir",
+                str(batch_work / "translation-batches"),
+                "--output-dir",
+                str(batch_output),
+            ]
+        )
+        completed_progress = json.loads(status_after_merge.stdout)
+        assert completed_progress["status"] == "complete", completed_progress
+        assert completed_progress["complete_units"] == 6, completed_progress
+        checks.append("compact response templates merge by ID and default omitted status to translated")
 
         ocr_input = temp / "ocr-input"
         ocr_output = temp / "ocr-output"

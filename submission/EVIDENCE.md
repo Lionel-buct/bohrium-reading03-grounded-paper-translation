@@ -1,6 +1,6 @@
 # Measured regression evidence
 
-This page records the reproducible local regression result for version `3.0.0`. It is method evidence only.
+This page records the reproducible local regression result for version `3.1.0`. It is method evidence only.
 
 ## What was measured
 
@@ -46,6 +46,8 @@ The result supports these implementation claims:
 - confirmed glossary targets are enforced across units;
 - numbers, units, equations, citation markers, cross-references, and URL/DOI values
   are checked as preserved occurrences;
+- compact response files merge by stable unit ID, default omitted status to translated,
+  and report an incomplete count until every required unit is merged;
 - the production evidence report and regression runner use the same metric logic;
 - all measured corrected outputs pass the declared acceptance checks.
 

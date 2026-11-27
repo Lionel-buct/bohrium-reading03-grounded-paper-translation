@@ -6,13 +6,13 @@ This file maps the public scoring dimensions to executable evidence. It does not
 
 | Public dimension | Implemented mechanism | Reviewable evidence |
 |---|---|---|
-| Actual completion | Actual source extraction; stable units; full/selected scope; batch merge | `source-blocks.json`, `translation.json`, `evidence-map.json`, coverage metrics |
+| Actual completion | Actual source extraction; stable units; full/selected scope; compact response merge; remaining-unit reporting | `source-blocks.json`, `translation.json`, `translation-progress.json`, `evidence-map.json`, coverage metrics |
 | Source coverage audit | Per-page text density and a visual-review queue for sparse pages | `source-audit.json`, rendered review pages |
 | Correctness | Exact source preservation; confirmed terminology; protected-token checks; negation warning | `translation-check.json`, `bilingual.md`, per-unit `basis`, uncertainty records |
 | Completeness | Figure/table/equation/citation/unit checks; all required units accounted for | Error-level issue codes and coverage |
 | Verifiability | Page/block IDs, source hashes, bilingual alignment, basis per unit | `bilingual.md`, `evidence-map.json`, `result.json.sources` |
 | Quality gain | Same-source optional baseline comparison | `translation-evidence.json.comparison.delta` |
-| Efficiency gain | Batch workflow and optional actual run metadata | `translation-evidence.json.run_metadata` |
+| Efficiency gain | Small read-only batches, compact responses, immediate merges, and optional actual run metadata | `prepare_batches.py`, `translation_status.py`, `translation-evidence.json.run_metadata` |
 | Gain verifiability | Hash-linked measured inputs; explicit `not_measured` state | Evidence report hashes and notes |
 | New capability | Terminology enforcement, context-carrying batches, protected scientific tokens, contract hard gates | `check_translation.py`, `prepare_batches.py`, `check_delivery.py` |
 | Method improvement | Deterministic prepare/translate/merge/finalize pipeline | Scripts and README workflow |

@@ -34,17 +34,22 @@ python3 scripts/prepare_batches.py \
   --translation /tmp/illustrative-translation/output/translation.json \
   --glossary /tmp/illustrative-translation/output/glossary.json \
   --output-dir /tmp/illustrative-translation/work/translation-batches \
-  --max-units 12 \
-  --max-chars 7000
+  --max-units 8 \
+  --max-chars 5000
 ```
 
-For this synthetic example, replace each batch's pending values with the corresponding reviewed values shown in `illustrative-translation.json`, then merge and finalize:
+For this synthetic example, treat `batch-###.json` as read-only source context. Copy the corresponding reviewed `translation`, `notes`, and `basis` values from `illustrative-translation.json` into each `batch-###.response.json` template; omit `status` for translated prose. Merge after each response and check progress:
 
 ```bash
 python3 scripts/merge_batches.py \
   --translation /tmp/illustrative-translation/output/translation.json \
   --batch-dir /tmp/illustrative-translation/work/translation-batches \
   --strict
+
+python3 scripts/translation_status.py \
+  --translation /tmp/illustrative-translation/output/translation.json \
+  --batch-dir /tmp/illustrative-translation/work/translation-batches \
+  --output-dir /tmp/illustrative-translation/output
 
 python3 scripts/finalize_case.py \
   --case-json examples/illustrative-case.json \

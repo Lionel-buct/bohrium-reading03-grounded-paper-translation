@@ -2,7 +2,7 @@
 
 A portable scientific-translation workflow built for the Bohrium reading challenge. It turns an actual PDF, DOCX, or text paper into page-aware bilingual translation artifacts with controlled terminology, context-carrying long-document batches, protected scientific tokens, case-contract validation, and measured evidence.
 
-Version: `3.0.0`
+Version: `3.1.0`
 
 ## What problem it solves
 
@@ -42,6 +42,7 @@ submission/
     init_translation.py
     prepare_batches.py
     merge_batches.py
+    translation_status.py
     check_translation.py
     assemble_deliverable.py
     build_evidence_report.py
@@ -128,13 +129,15 @@ python3 /skills/weekly-skill/scripts/prepare_batches.py \
   --translation /app/output/translation.json \
   --glossary /app/output/glossary.json \
   --output-dir /app/work/translation-batches \
-  --max-units 12 \
-  --max-chars 7000
+  --max-units 8 \
+  --max-chars 5000
 ```
 
-Fill each unit's `translation`, `status`, `notes`, and `basis`. Keep exact source text unchanged.
+`batch-###.json` is read-only context. Fill only the matching `batch-###.response.json` with each unit's `id`, `translation`, `notes`, and `basis`; omit `status` for ordinary translated prose. Merge immediately after completing one response.
 
-### 4. Merge
+Run `prepare_batches.py` once. It refuses to overwrite response templates that already contain work; use `--reset` only when intentionally discarding all batch progress.
+
+### 4. Merge and check progress
 
 ```bash
 python3 /skills/weekly-skill/scripts/merge_batches.py \
@@ -142,6 +145,15 @@ python3 /skills/weekly-skill/scripts/merge_batches.py \
   --batch-dir /app/work/translation-batches \
   --strict
 ```
+
+```bash
+python3 /skills/weekly-skill/scripts/translation_status.py \
+  --translation /app/output/translation.json \
+  --batch-dir /app/work/translation-batches \
+  --output-dir /app/output
+```
+
+The progress command returns `1` until all required units are present with a final status and basis, then `0`. `translation-progress.json.next_action` identifies the next response template or finalization step.
 
 ### 5. Fill the case contract
 
@@ -181,6 +193,7 @@ The finalizer returns non-zero unless every gate passes. Read `finalize-report.j
 | `glossary.json` | Controlled terminology |
 | `glossary.md` | Human-reviewable terminology table |
 | `evidence-map.json` | Target segment to source-unit map |
+| `translation-progress.json` | Remaining-unit count, per-page completion, and next batch action |
 | `translation-check.json` | Blocking quality checks |
 | `translation-evidence.json` | Measured coverage, terminology, and protected-token metrics |
 | `translation-evidence.md` | Human-readable metric summary |

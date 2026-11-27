@@ -51,7 +51,13 @@ def main() -> int:
     merged_ids: set[str] = set()
 
     batch_dir = Path(args.batch_dir)
-    batch_paths = sorted(batch_dir.glob("batch-*.json"))
+    response_paths = sorted(batch_dir.glob("batch-*.response.json"))
+    in_place_paths = [
+        path
+        for path in sorted(batch_dir.glob("batch-*.json"))
+        if not path.name.endswith(".response.json")
+    ]
+    batch_paths = response_paths or in_place_paths
     if not batch_paths:
         raise SystemExit(f"no batch files found under {batch_dir}")
 
@@ -63,6 +69,20 @@ def main() -> int:
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"{batch_path.name}: cannot read batch: {exc}")
             continue
+        expected_batch_id = batch_path.name.removesuffix(".response.json")
+        recorded_batch_id = str(batch.get("batch_id", "") or "").strip()
+        if response_paths and recorded_batch_id and recorded_batch_id != expected_batch_id:
+            errors.append(
+                f"{batch_path.name}: batch_id {recorded_batch_id!r} does not match file name"
+            )
+            continue
+        recorded_case_id = str(batch.get("case_id", "") or "").strip()
+        expected_case_id = str(translation.get("case_id", "") or "").strip()
+        if recorded_case_id and expected_case_id and recorded_case_id != expected_case_id:
+            errors.append(
+                f"{batch_path.name}: case_id {recorded_case_id!r} does not match translation"
+            )
+            continue
         for item in batch.get("units", []):
             if not isinstance(item, dict):
                 continue
@@ -71,7 +91,7 @@ def main() -> int:
             if target is None:
                 errors.append(f"{batch_path.name}: unknown unit id {unit_id!r}")
                 continue
-            if normalize(item.get("source")) != normalize(target.get("source")):
+            if "source" in item and normalize(item.get("source")) != normalize(target.get("source")):
                 errors.append(f"{batch_path.name}: source drift for {unit_id}")
                 continue
             if unit_id in merged_ids:
@@ -80,6 +100,8 @@ def main() -> int:
             status = str(item.get("status", "pending") or "pending").strip().lower()
             translation_text = str(item.get("translation", "") or "").strip()
             basis = str(item.get("basis", "") or "").strip()
+            if not str(item.get("status", "") or "").strip():
+                status = "translated"
             if status not in valid_statuses:
                 errors.append(f"{batch_path.name}: invalid status {status!r} for {unit_id}")
                 continue
@@ -95,7 +117,7 @@ def main() -> int:
                 errors.append(f"{batch_path.name}: missing basis for {unit_id}")
                 continue
             target["translation"] = str(item.get("translation", "") or "")
-            target["status"] = str(item.get("status", "pending") or "pending")
+            target["status"] = status
             target["notes"] = str(item.get("notes", "") or "")
             target["basis"] = str(item.get("basis", "") or "")
             merged_ids.add(unit_id)
@@ -113,6 +135,7 @@ def main() -> int:
     report = {
         "schema_version": "translation-batch-merge/v1",
         "status": "failed" if errors or (args.strict and pending) else "success",
+        "response_mode": "compact" if response_paths else "in_place",
         "batch_count": len(batch_paths),
         "merged_units": merged,
         "pending_units": pending,

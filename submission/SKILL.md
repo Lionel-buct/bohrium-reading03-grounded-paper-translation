@@ -2,7 +2,7 @@
 name: grounded-paper-translation
 description: Translate and analyze scientific papers with page-level provenance, enforced terminology, bilingual alignment, long-document batching, and preservation checks for citations, equations, numbers, units, and cross-references. Use for full-paper or selected-section translation, bilingual readers, terminology-controlled translation, translation QA, and source-grounded scientific reading. 文献翻译、双语对照、术语表、长文分段续译、引用与公式核验、科研论文阅读与译后检查。
 metadata:
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # Grounded Paper Translation
@@ -28,10 +28,11 @@ Execution discipline:
 
 1. Spend at most 10% of the budget on inspection and setup.
 2. Translate the highest-risk units first: title, abstract, headings, captions, equations, tables, conclusions, and units containing citations, numbers, negation, or hedging.
-3. Persist a mergeable partial translation after every batch.
-4. Reserve the final 10% for the full-paper terminology pass and `finalize_case.py`.
-5. Never spend the final budget on optional rendering, prose polishing, or a baseline rerun. A complete traceable partial result scores better than an unfinished ideal result.
-6. Do not run the authoring-only `smoke_test.py` during a scored case.
+3. Translate one small batch at a time, write only its compact response template, and merge it immediately.
+4. Run the progress reporter after each merge and finish the remaining units in descending count order.
+5. Use one targeted terminology pass over the 8-15 highest-impact repeated terms; do not spend requests re-reviewing every extracted candidate.
+6. Reserve the final 10% of the budget for `finalize_case.py` and contract repair. Never spend it on optional rendering, prose polishing, or a baseline rerun.
+7. Do not run the authoring-only `smoke_test.py` during a scored case.
 
 ## Scoring-first delivery
 
@@ -146,29 +147,33 @@ python3 /skills/weekly-skill/scripts/prepare_batches.py \
   --translation /app/output/translation.json \
   --glossary /app/output/glossary.json \
   --output-dir /app/work/translation-batches \
-  --max-units 12 \
-  --max-chars 7000
+  --max-units 8 \
+  --max-chars 5000
 ```
 
-Each batch carries surrounding source context and the confirmed glossary. Translate every requested unit and fill:
+Each `batch-###.json` is read-only source context and carries surrounding source context plus the confirmed glossary. Do not rewrite it or repeat its source fields. Write the compact result to the matching `batch-###.response.json` template:
+
+Prepare batches once. After a response contains work, rerunning `prepare_batches.py` stops with an error to protect it; use `--reset` only when you intentionally discard all existing response work.
 
 ```json
 {
-  "id": "p004-b003",
-  "page": 4,
-  "source_ref": "p.4 block 3",
-  "kind": "body",
-  "source": "exact source text",
-  "translation": "target-language rendering",
-  "status": "translated",
-  "notes": "ambiguity or reviewer action, if any",
-  "basis": "brief evidence-based explanation of terminology, relation, and protected tokens"
+  "schema_version": "translation-batch-response/v1",
+  "batch_id": "batch-001",
+  "case_id": "original-case-id",
+  "units": [
+    {
+      "id": "p004-b003",
+      "translation": "target-language rendering",
+      "notes": "ambiguity or reviewer action, if any",
+      "basis": "brief evidence-based explanation of terminology, relation, and protected tokens"
+    }
+  ]
 }
 ```
 
-`basis` is required for every non-skipped unit. It must explain the concrete translation decision, not merely say “accurate translation.” Mention relevant terminology, negation or scope, and protected citations/equations/numbers when present.
+Omit `status` for ordinary translated prose; the merger defaults it to `translated`. Add `preserved` or `non_translatable` only when justified, and still provide non-empty target material. `basis` is required for every non-skipped unit. It must explain the concrete translation decision, not merely say "accurate translation." Mention relevant terminology, negation or scope, and protected citations/equations/numbers when present.
 
-Merge reviewed batches:
+Merge the current response as soon as it is complete:
 
 ```bash
 python3 /skills/weekly-skill/scripts/merge_batches.py \
@@ -176,6 +181,17 @@ python3 /skills/weekly-skill/scripts/merge_batches.py \
   --batch-dir /app/work/translation-batches \
   --strict
 ```
+
+Check the remaining count and the next response file after every merge:
+
+```bash
+python3 /skills/weekly-skill/scripts/translation_status.py \
+  --translation /app/output/translation.json \
+  --batch-dir /app/work/translation-batches \
+  --output-dir /app/output
+```
+
+The command returns `1` while work remains and `0` only when every required unit has target text, a final status, and a basis. Read `/app/output/translation-progress.json`; complete `next_action` before starting another response.
 
 Use these statuses:
 
@@ -242,6 +258,7 @@ Expected outputs include:
 - `translation.json` and `translation-units.json`: aligned unit records.
 - `glossary.json` and `glossary.md`: controlled terminology.
 - `evidence-map.json`: target segment to source-unit mapping.
+- `translation-progress.json`: remaining units, per-page completion, and next batch action.
 - `translation-check.json`: hard quality gates.
 - `translation-evidence.json` and `.md`: measured quality metrics and optional baseline delta.
 - `result.json`: status, sources, uncertainties, contract fields, and artifact paths.

@@ -1,0 +1,12 @@
+{
+  "schema_version": "aligned-translation/v1",
+  "case_id": "fixture-terminology",
+  "source_sha256": "fixture-terminology-v1",
+  "target_language": "zh-CN",
+  "scope": {"mode": "full", "required_unit_ids": ["p001-b001", "p001-b002", "p001-b003"]},
+  "units": [
+    {"id": "p001-b001", "translation": "大语言模型（LLM）用于科学阅读。", "status": "translated", "basis": "Large language models maps to the confirmed term 大语言模型; the abbreviation LLM is retained."},
+    {"id": "p001-b002", "translation": "我们评估了 48 篇论文。大语言模型使抽取准确率提高了 12.5% [12]。", "status": "translated", "basis": "The confirmed term is reused; 48, 12.5%, and citation [12] are preserved."},
+    {"id": "p001-b003", "translation": "大语言模型需要页面级核验 [12]。", "status": "translated", "basis": "The confirmed term is reused and citation [12] is retained."}
+  ]
+}

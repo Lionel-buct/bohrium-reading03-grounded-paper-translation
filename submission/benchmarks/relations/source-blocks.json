@@ -1,0 +1,17 @@
+{
+  "schema_version": "source-blocks/v1",
+  "case_id": "fixture-relations",
+  "source_path": "fixture:relations",
+  "source_sha256": "fixture-relations-v1",
+  "source_type": "text",
+  "extraction_method": "authored-regression-fixture",
+  "page_count": 1,
+  "unit_count": 3,
+  "target_language": "zh-CN",
+  "pages": [{"page": 1}],
+  "units": [
+    {"id": "p001-b001", "page": 1, "source_ref": "p.1 block 1", "kind": "body", "text": "The intervention did not improve recall, although precision increased (Section 3.2)."},
+    {"id": "p001-b002", "page": 1, "source_ref": "p.1 block 2", "kind": "body", "text": "These results suggest that the method may generalize, but not to non-English papers."},
+    {"id": "p001-b003", "page": 1, "source_ref": "p.1 block 3", "kind": "body", "text": "We included all 120 participants except 6 who withdrew."}
+  ]
+}

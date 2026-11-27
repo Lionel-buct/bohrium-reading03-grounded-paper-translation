@@ -1,0 +1,78 @@
+{
+  "illustrative_notice": "Synthetic interface example only. Not an official case, hidden-case answer, benchmark result, or evidence of platform performance.",
+  "case_id": "illustrative-translation-example",
+  "status": "success",
+  "status_reason": "Illustrative synthetic units and contract fields passed the local example checks.",
+  "summary": "Synthetic page-aware translation example with preserved citation, table, equation, number, and terminology evidence.",
+  "target_language": "zh-CN",
+  "translation_summary": "The illustrative paper excerpt was translated with page-level source units, protected citations and equations, and a confirmed LLM terminology decision.",
+  "terminology_decisions": [
+    {
+      "source": "large language model",
+      "target": "大语言模型",
+      "abbreviation": "LLM",
+      "source_ref": "p.1 block 2"
+    }
+  ],
+  "artifacts": {
+    "translation_markdown": "translation.md",
+    "bilingual_markdown": "bilingual.md",
+    "aligned_units": "translation-units.json",
+    "evidence_map": "evidence-map.json",
+    "source_blocks": "source-blocks.json",
+    "source_audit": "source-audit.json",
+    "glossary": "glossary.json",
+    "glossary_markdown": "glossary.md",
+    "quality_report": "translation-check.json",
+    "measurement_report": "translation-evidence.json",
+    "measurement_markdown": "translation-evidence.md"
+  },
+  "sources": [
+    {
+      "source_ref": "p.1 block 2",
+      "page": 1,
+      "target_segment": "t0002"
+    },
+    {
+      "source_ref": "p.1 block 3",
+      "page": 1,
+      "target_segment": "t0003"
+    },
+    {
+      "source_ref": "p.1 block 4",
+      "page": 1,
+      "target_segment": "t0004"
+    }
+  ],
+  "change_records": [],
+  "uncertainties": [],
+  "verification": {
+    "source_units": 6,
+    "required_units": 6,
+    "nonempty_translation_coverage": 1.0,
+    "basis_coverage": 1.0,
+    "protected_token_retention": 1.0,
+    "glossary_consistency_rate": 1.0
+  },
+  "contract_validation": {
+    "status": "success",
+    "required_fields": [
+      "translation_summary",
+      "terminology_decisions"
+    ],
+    "missing_fields": [],
+    "placeholder_fields": [],
+    "field_count": 2
+  },
+  "output_contract": {
+    "translation_summary": "The illustrative paper excerpt was translated with page-level source units, protected citations and equations, and a confirmed LLM terminology decision.",
+    "terminology_decisions": [
+      {
+        "source": "large language model",
+        "target": "大语言模型",
+        "abbreviation": "LLM",
+        "source_ref": "p.1 block 2"
+      }
+    ]
+  }
+}

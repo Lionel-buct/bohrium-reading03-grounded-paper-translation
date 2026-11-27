@@ -1,0 +1,14 @@
+{
+  "case_id": "illustrative-translation-example",
+  "target_language": "zh-CN",
+  "output_contract": {
+    "translation_summary": {
+      "type": "string",
+      "description": "Short factual summary of the completed translation."
+    },
+    "terminology_decisions": {
+      "type": "array",
+      "description": "Confirmed terminology decisions and their source references."
+    }
+  }
+}

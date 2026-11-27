@@ -1,0 +1,294 @@
+---
+name: grounded-paper-translation
+description: Translate and analyze scientific papers with page-level provenance, enforced terminology, bilingual alignment, long-document batching, and preservation checks for citations, equations, numbers, units, and cross-references. Use for full-paper or selected-section translation, bilingual readers, terminology-controlled translation, translation QA, and source-grounded scientific reading. 文献翻译、双语对照、术语表、长文分段续译、引用与公式核验、科研论文阅读与译后检查。
+metadata:
+  version: "3.0.0"
+---
+
+# Grounded Paper Translation
+
+Use this Skill when a task asks for scientific translation, bilingual reading, terminology control, translation review, or source-grounded answers derived from a paper. The deliverable must remain traceable to the supplied source. Never invent missing text, references, values, terminology, benchmark scores, elapsed time, or interpretations.
+
+## Operating contract
+
+At runtime:
+
+- Inputs are `/input/case.json`, `/input/task.md`, and the supplied scientific files.
+- The installed Skill is under `/skills/weekly-skill`.
+- Temporary work belongs under `/app/work`.
+- Final artifacts and `result.json` belong under `/app/output`.
+- Keep the original `case_id`.
+- Put every case-specific `output_contract` field at the top level of `result.json`.
+- A full success is allowed only when quality, contract, artifact, and evidence checks pass.
+- Use only evidence from the supplied files. Do not use an earlier case as a prepared answer.
+
+The platform budget is 64 model requests, 900 seconds, and 16384 tokens per response. Process the source incrementally: save valid partial work early, batch long documents, and reserve requests for terminology review and final validation.
+
+Execution discipline:
+
+1. Spend at most 10% of the budget on inspection and setup.
+2. Translate the highest-risk units first: title, abstract, headings, captions, equations, tables, conclusions, and units containing citations, numbers, negation, or hedging.
+3. Persist a mergeable partial translation after every batch.
+4. Reserve the final 10% for the full-paper terminology pass and `finalize_case.py`.
+5. Never spend the final budget on optional rendering, prose polishing, or a baseline rerun. A complete traceable partial result scores better than an unfinished ideal result.
+6. Do not run the authoring-only `smoke_test.py` during a scored case.
+
+## Scoring-first delivery
+
+Optimize the public 100-point rubric in this order:
+
+- **Actual effect (40):** translate every required unit, preserve scientific evidence, and provide a page/block anchor and concrete `basis` for each unit.
+- **Use gain (25):** make terminology enforcement, cross-page continuity, and protected-token checks executable rather than descriptive. If a same-source baseline is available, pass it to the finalizer; otherwise report `not_measured` and use the packaged benchmark as method evidence, never as an invented score.
+- **Innovation gain (15):** demonstrate the stable-ID, terminology-lock, context-carrying batch, and protected-token gates with the scripts and benchmark.
+- **Reliability (10):** use the provided OCR/render fallback, explicit source-drift detection, partial status, and page-level uncertainty records.
+- **Ecosystem (10):** keep `README.md`, schemas, examples, benchmark, maintenance notes, and a verified public GitHub link complete.
+
+Treat the platform-provided fixed cases and baseline as the only source of official performance claims. Never convert the local benchmark, platform score, or elapsed time into a fabricated claim.
+
+## Required workflow
+
+### 1. Inspect the case and contract
+
+Read the actual files:
+
+- `/input/case.json`
+- `/input/task.md`
+- `/input/environment/resources.yaml` or `/app/environment/resources.yaml`, if present
+- the supplied paper, including figures, tables, equations, captions, notes, references, and appendices
+
+Determine the requested language pair, full-versus-selected scope, document type, and every field under `case.json -> output_contract`. Do not infer paper content from its title or a domain label.
+
+### 2. Prepare the source and contract scaffold
+
+```bash
+python3 /skills/weekly-skill/scripts/prepare_case.py \
+  --case /input/case.json \
+  --input-root /input \
+  --task /input/task.md \
+  --output-dir /app/output \
+  --work-dir /app/work \
+```
+
+This extracts the primary document into stable page-aware units and writes:
+
+- `/app/output/source-blocks.json`
+- `/app/output/preparation.json`
+- `/app/output/case-brief.md`
+- `/app/output/source-audit.json`
+- `/app/output/contract-fields.json`
+- `/app/output/contract-results.json`
+- `/app/output/draft-result.template.json`
+
+Read `case-brief.md`, `contract-fields.json`, and `preparation.json` before translating. If several documents exist and the primary paper is ambiguous, rerun with `--source /input/<paper>` after inspecting the task.
+
+Read `source-audit.json` next. If it lists `visual_review_queue` pages, render those pages before claiming full coverage. Do not render every page by default; visual review is needed for sparse text, scanned pages, tables, figures, and equations.
+
+If extraction fails or contains little text, render the relevant pages and inspect them:
+
+```bash
+python3 /skills/weekly-skill/scripts/render_pages.py \
+  --source-blocks /app/output/source-blocks.json \
+  --output-dir /app/output \
+  --page 1,3-5
+```
+
+If the PDF has no usable text layer, use the platform OCR tool, preserve the OCR method and uncertain glyphs in `notes`, and avoid inventing missing cells or formulas.
+
+Save one OCR text file per page, such as `/app/work/ocr-pages/page-001.txt`, then rerun preparation so OCR text enters the same stable-unit and contract pipeline:
+
+```bash
+python3 /skills/weekly-skill/scripts/prepare_case.py \
+  --case /input/case.json \
+  --input-root /input \
+  --task /input/task.md \
+  --output-dir /app/output \
+  --work-dir /app/work \
+  --ocr-dir /app/work/ocr-pages
+```
+
+OCR page filenames must contain their page number. Missing pages remain in `source-audit.json` as visual-review gaps; inspect them before claiming full coverage.
+
+Use the platform PDF/OCR tools when needed. OCR is evidence with uncertainty, not ground truth to repair silently.
+
+If `source-audit.json.workspace_warnings` reports that an existing `translation.json` has a different source hash or unit IDs, do not reuse that translation. Rerun `init_translation.py --force` only when the existing work is known to be disposable or has been migrated by stable IDs and reviewed against the new source. Keep old reviewed work in a separate workspace when migration is uncertain.
+
+### 3. Initialize translation and terminology
+
+```bash
+python3 /skills/weekly-skill/scripts/init_translation.py \
+  --source-blocks /app/output/source-blocks.json \
+  --output-dir /app/output
+```
+
+This creates `/app/output/translation.json` and `/app/output/glossary.json`. Confirm the relevant terms in `glossary.json` by setting `status` to `confirmed` and giving one fixed `target`. Candidates remain advisory; confirmed terms are enforced.
+
+If the source contains repeated technical terms, a glossary made only of `candidate` entries is a blocking error, not a completed terminology step. Confirm each relevant term with a source-grounded target; mark clear false positives `rejected`. Candidate-only terminology cannot produce `success`.
+
+For a selected-section task, edit `translation.json -> scope`:
+
+```json
+{
+  "mode": "selected",
+  "required_unit_ids": ["p004-b002", "p004-b003"]
+}
+```
+
+Map the task's page, section, subsection, table, or figure range to exact `p###-b###` IDs before translating. Use the source headings, page text, and `source-blocks.json` ordering; include the requested heading and every body, caption, table header, equation, note, or reference row belonging to that range that the contract requires. A section that crosses pages must retain every matching unit in source order. If a boundary is ambiguous, record the ambiguity in `notes` or `uncertainties` and include the smallest defensible complete range.
+
+Do not substitute the paper title, abstract, or a generic summary for an explicitly requested section. Do not select only body paragraphs when the requested section also contains captions, table headers, equations, or notes required by the contract.
+
+### 4. Translate in context-carrying batches
+
+For more than one response-sized unit set, prepare batches:
+
+```bash
+python3 /skills/weekly-skill/scripts/prepare_batches.py \
+  --translation /app/output/translation.json \
+  --glossary /app/output/glossary.json \
+  --output-dir /app/work/translation-batches \
+  --max-units 12 \
+  --max-chars 7000
+```
+
+Each batch carries surrounding source context and the confirmed glossary. Translate every requested unit and fill:
+
+```json
+{
+  "id": "p004-b003",
+  "page": 4,
+  "source_ref": "p.4 block 3",
+  "kind": "body",
+  "source": "exact source text",
+  "translation": "target-language rendering",
+  "status": "translated",
+  "notes": "ambiguity or reviewer action, if any",
+  "basis": "brief evidence-based explanation of terminology, relation, and protected tokens"
+}
+```
+
+`basis` is required for every non-skipped unit. It must explain the concrete translation decision, not merely say “accurate translation.” Mention relevant terminology, negation or scope, and protected citations/equations/numbers when present.
+
+Merge reviewed batches:
+
+```bash
+python3 /skills/weekly-skill/scripts/merge_batches.py \
+  --translation /app/output/translation.json \
+  --batch-dir /app/work/translation-batches \
+  --strict
+```
+
+Use these statuses:
+
+- `translated`: translated and reviewed.
+- `preserved`: intentionally retained, such as a pure identifier or unchanged reference entry.
+- `non_translatable`: not language-bearing; retain the source notation in `translation` and explain it in `basis`.
+- `skip`: only for an empty extraction artifact; extracted non-empty units cannot be skipped.
+- `pending` / `unresolved`: incomplete; these prevent `success`.
+
+Every required unit, including `preserved` and `non_translatable`, must contain non-empty target material. A `skip` or an empty unit can never count toward full success.
+
+Translation rules:
+
+- Preserve meaning, logical relation, negation, hedging, qualifiers, and scope.
+- Preserve `[12]`, `\cite{key}`, author-year citations, and every citation marker.
+- Preserve equations, mathematical notation, numbers, units, percentages, sample sizes, and uncertainty.
+- Preserve `Figure 2`, `Table 3`, `Eq. (1)`, `Section 2.1`, and appendix/supplementary identifiers, adapting the label to Chinese when appropriate.
+- Keep gene/protein names, formulas, software names, dataset IDs, and abbreviations when the source treats them as names.
+- Translate captions while retaining panel letters and figure/table identifiers.
+- Keep one confirmed target rendering for each term across headings, body, captions, and conclusions.
+- Record source contradictions and unreadable symbols instead of smoothing them away.
+
+### 5. Fill every output-contract field
+
+Edit `/app/output/contract-results.json` from the case-specific scaffold. Each required field must be present, non-null, non-empty, and free of `TODO`, `TBD`, or angle-bracket placeholders. The final result writer merges these fields into the top level of `result.json`.
+
+If the source does not report a requested value, state `not reported by the supplied source` with the searched page or unit. Do not replace missing evidence with a guess.
+
+### 6. Build evidence and deliver
+
+Run the complete finalizer:
+
+```bash
+python3 /skills/weekly-skill/scripts/finalize_case.py \
+  --case-json /input/case.json \
+  --output-dir /app/output \
+  --contract-results /app/output/contract-results.json
+```
+
+For a fair baseline comparison, pass an actual baseline translation created from the same source and glossary:
+
+```bash
+python3 /skills/weekly-skill/scripts/finalize_case.py \
+  --case-json /input/case.json \
+  --output-dir /app/output \
+  --contract-results /app/output/contract-results.json \
+  --baseline-translation /app/work/baseline-translation.json \
+  --baseline-label "base-agent-run-1"
+```
+
+The finalizer runs:
+
+1. `check_translation.py`
+2. `assemble_deliverable.py`
+3. `build_evidence_report.py`
+4. `write_result.py`
+5. `check_delivery.py`
+
+Expected outputs include:
+
+- `translation.md`: clean target text.
+- `bilingual.md`: source/translation alignment with page references and basis.
+- `source-audit.json`: page-level text density and visual-review queue.
+- `translation.json` and `translation-units.json`: aligned unit records.
+- `glossary.json` and `glossary.md`: controlled terminology.
+- `evidence-map.json`: target segment to source-unit mapping.
+- `translation-check.json`: hard quality gates.
+- `translation-evidence.json` and `.md`: measured quality metrics and optional baseline delta.
+- `result.json`: status, sources, uncertainties, contract fields, and artifact paths.
+- `delivery-check.json`: final package validation.
+
+Read the reports. Do not call a result successful if `translation-check.json`, `delivery-check.json`, or the contract validation fails.
+
+## Quality gates
+
+A successful package has:
+
+- all required units accounted for and no unresolved placeholders;
+- no non-empty source unit marked `skip`, and every required unit has non-empty target material;
+- exact source text and stable source-unit IDs preserved;
+- selected scope mapped to exact source units, with the requested range rather than a title or abstract substituted;
+- no unreviewed source-hash or unit-ID workspace warning;
+- a non-empty `basis` for every non-skipped unit;
+- page-level references for every translated segment;
+- confirmed terminology applied consistently to every source unit containing that term;
+- repeated technical terminology confirmed or explicitly rejected, never left candidate-only;
+- mathematical expressions, citations, cross-references, URLs/DOIs, numbers, and units preserved;
+- a non-empty value for every required case-specific contract field;
+- clean and bilingual deliverables plus a glossary and evidence map;
+- measured evidence without invented benchmark values;
+- `result.json -> status` equal to `success` only after every gate passes.
+
+The quality checker intentionally treats missing numbers, units, citations, math, and cross-references as errors. A fluent translation that loses evidence is not accepted.
+
+## Failure handling
+
+- If extraction has no text, render pages and use OCR. Mark uncertain glyphs and affected cells.
+- If extraction has no usable text layer, write one numbered OCR text file per page and rerun `prepare_case.py --ocr-dir /app/work/ocr-pages`; inspect every missing-page warning.
+- If a table cannot be reconstructed, preserve its source reference and clearly identify cells requiring human confirmation.
+- If a formula is an image or unreadable, keep the original reference/glyph and mark an uncertainty; never guess.
+- If a reference entry cannot be parsed, preserve the original reference and mark it `preserved`.
+- If a source is incomplete, contradictory, mixed-language, or lacks a requested item, return `partial` with page/unit-level reasons.
+- If the target language is unspecified, follow the case contract, then `task.md`, then `target_language` in the source metadata.
+- If baseline or timing is unavailable, report `not_measured`; never fabricate a comparison.
+
+## Reference files
+
+Run `python3 /skills/weekly-skill/scripts/check_bundle.py --root /skills/weekly-skill` only when authoring or auditing the bundle. It validates UTF-8 text files, the 50-file limit, 500 KB per-file limit, 2 MB total limit, and symlink/cache restrictions.
+
+- [translation-quality.md](references/translation-quality.md): review checklist and metric definitions.
+- [output-schema.md](references/output-schema.md): aligned unit, glossary, result, and contract formats.
+- [rubric-evidence.md](references/rubric-evidence.md): scoring-dimension mapping and fair comparison protocol.
+- [failure-handling.md](references/failure-handling.md): degradation and escalation matrix.
+- [SCORING-CHECKLIST.md](references/SCORING-CHECKLIST.md): point-by-point delivery checklist aligned to the public rubric.
+- [benchmark-evidence.json](benchmark-evidence.json), [EVIDENCE.md](EVIDENCE.md), and `benchmarks/`: reproducible regression evidence, not official scores.
+- [GITHUB_URL.txt](GITHUB_URL.txt): verified public repository and submission path, when published.

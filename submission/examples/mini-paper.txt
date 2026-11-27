@@ -1,0 +1,11 @@
+# Abstract
+
+Large language models (LLMs) can accelerate scientific reading, but their outputs require verification [12].
+
+We evaluated 48 papers and found that 75% of extracted claims matched the source text (Table 2).
+
+The model reports a score of \(\mathrm{F1}=0.91\) and a 12.5% error reduction.
+
+## Conclusion
+
+LLM-assisted reading is useful only when page-level evidence is retained.

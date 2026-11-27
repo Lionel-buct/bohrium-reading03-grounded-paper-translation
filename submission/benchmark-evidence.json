@@ -1,0 +1,443 @@
+{
+  "schema_version": "translation-benchmark-evidence/v1",
+  "status": "success",
+  "scope": "Authored failure-mode regression fixtures for the Grounded Paper Translation workflow. These are not model-generated baselines, hidden-case answers, or official platform scores.",
+  "method": "Deterministic comparison of authored failure-mode control translations with source-grounded corrected translations using the same source, glossary, unit IDs, and metric code as production checks.",
+  "limitations": [
+    "The baseline files are authored controls for regression testing, not outputs from a model run.",
+    "The benchmark demonstrates enforced safeguards and measurable deltas on the included fixtures.",
+    "It is not a hidden-case result, an official platform score, or a time-saving claim."
+  ],
+  "aggregate": {
+    "case_count": 3,
+    "baseline_glossary_consistency_rate": 0.6667,
+    "skill_glossary_consistency_rate": 1.0,
+    "baseline_protected_token_retention_rate": 0.4081,
+    "skill_protected_token_retention_rate": 1.0
+  },
+  "cases": [
+    {
+      "case_id": "terminology",
+      "title": "Terminology drift and citation loss",
+      "failure_focus": [
+        "one concept translated with three different Chinese names",
+        "a bracket citation dropped from a numeric finding"
+      ],
+      "manual_review": {
+        "baseline_issue": "The LLM term drifts between 大型语言模型 and 大模型, and [12] is lost.",
+        "skill_correction": "The confirmed term 大语言模型 is applied everywhere and [12] is retained."
+      },
+      "baseline_metrics": {
+        "label": "baseline",
+        "required_units": 3,
+        "accounted_units": 3,
+        "nonempty_translation_units": 3,
+        "accounted_coverage": 1.0,
+        "nonempty_translation_coverage": 1.0,
+        "basis_coverage": 0.0,
+        "confirmed_glossary_terms": 1,
+        "glossary_expected_unit_terms": 3,
+        "glossary_satisfied_unit_terms": 0,
+        "glossary_consistency_rate": 0.0,
+        "protected_tokens": {
+          "retained": 4,
+          "total": 6,
+          "rate": 0.6667,
+          "by_type": {
+            "math": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "numbers": {
+              "retained": 3,
+              "total": 4,
+              "rate": 0.75
+            },
+            "units": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "citations": {
+              "retained": 1,
+              "total": 2,
+              "rate": 0.5
+            },
+            "cross_references": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "links": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            }
+          }
+        }
+      },
+      "skill_metrics": {
+        "label": "skill",
+        "required_units": 3,
+        "accounted_units": 3,
+        "nonempty_translation_units": 3,
+        "accounted_coverage": 1.0,
+        "nonempty_translation_coverage": 1.0,
+        "basis_coverage": 1.0,
+        "confirmed_glossary_terms": 1,
+        "glossary_expected_unit_terms": 3,
+        "glossary_satisfied_unit_terms": 3,
+        "glossary_consistency_rate": 1.0,
+        "protected_tokens": {
+          "retained": 6,
+          "total": 6,
+          "rate": 1.0,
+          "by_type": {
+            "math": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "numbers": {
+              "retained": 4,
+              "total": 4,
+              "rate": 1.0
+            },
+            "units": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "citations": {
+              "retained": 2,
+              "total": 2,
+              "rate": 1.0
+            },
+            "cross_references": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "links": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            }
+          }
+        }
+      },
+      "delta": {
+        "accounted_coverage_delta": 0.0,
+        "nonempty_translation_coverage_delta": 0.0,
+        "glossary_consistency_rate_delta": 1.0,
+        "protected_token_retention_rate_delta": 0.3333
+      },
+      "acceptance": [
+        {
+          "name": "skill_glossary_consistency_rate",
+          "expected_at_least": 1.0,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "skill_protected_token_retention_rate",
+          "expected_at_least": 1.0,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "minimum_glossary_delta",
+          "expected_at_least": 0.5,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "minimum_protected_token_delta",
+          "expected_at_least": 0.1,
+          "observed": 0.3333,
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "case_id": "evidence",
+      "title": "Hardware, units, tables, equations, and DOI retention",
+      "failure_focus": [
+        "hardware count and table identifier omitted",
+        "unit changed and figure identifier omitted",
+        "DOI removed from an equation-reference sentence"
+      ],
+      "manual_review": {
+        "baseline_issue": "The baseline changes 5 mM to 5 M and drops Table 1, Figure 2, and the DOI.",
+        "skill_correction": "Counts, units, cross-references, equation labels, and the DOI are preserved exactly."
+      },
+      "baseline_metrics": {
+        "label": "baseline",
+        "required_units": 3,
+        "accounted_units": 3,
+        "nonempty_translation_units": 3,
+        "accounted_coverage": 1.0,
+        "nonempty_translation_coverage": 1.0,
+        "basis_coverage": 0.0,
+        "confirmed_glossary_terms": 0,
+        "glossary_expected_unit_terms": 0,
+        "glossary_satisfied_unit_terms": 0,
+        "glossary_consistency_rate": 1.0,
+        "protected_tokens": {
+          "retained": 4,
+          "total": 13,
+          "rate": 0.3077,
+          "by_type": {
+            "math": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "numbers": {
+              "retained": 4,
+              "total": 8,
+              "rate": 0.5
+            },
+            "units": {
+              "retained": 0,
+              "total": 1,
+              "rate": 0.0
+            },
+            "citations": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "cross_references": {
+              "retained": 0,
+              "total": 3,
+              "rate": 0.0
+            },
+            "links": {
+              "retained": 0,
+              "total": 1,
+              "rate": 0.0
+            }
+          }
+        }
+      },
+      "skill_metrics": {
+        "label": "skill",
+        "required_units": 3,
+        "accounted_units": 3,
+        "nonempty_translation_units": 3,
+        "accounted_coverage": 1.0,
+        "nonempty_translation_coverage": 1.0,
+        "basis_coverage": 1.0,
+        "confirmed_glossary_terms": 0,
+        "glossary_expected_unit_terms": 0,
+        "glossary_satisfied_unit_terms": 0,
+        "glossary_consistency_rate": 1.0,
+        "protected_tokens": {
+          "retained": 13,
+          "total": 13,
+          "rate": 1.0,
+          "by_type": {
+            "math": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "numbers": {
+              "retained": 8,
+              "total": 8,
+              "rate": 1.0
+            },
+            "units": {
+              "retained": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "citations": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "cross_references": {
+              "retained": 3,
+              "total": 3,
+              "rate": 1.0
+            },
+            "links": {
+              "retained": 1,
+              "total": 1,
+              "rate": 1.0
+            }
+          }
+        }
+      },
+      "delta": {
+        "accounted_coverage_delta": 0.0,
+        "nonempty_translation_coverage_delta": 0.0,
+        "glossary_consistency_rate_delta": 0.0,
+        "protected_token_retention_rate_delta": 0.6923
+      },
+      "acceptance": [
+        {
+          "name": "skill_glossary_consistency_rate",
+          "expected_at_least": 1.0,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "skill_protected_token_retention_rate",
+          "expected_at_least": 1.0,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "minimum_protected_token_delta",
+          "expected_at_least": 0.2,
+          "observed": 0.6923,
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "case_id": "relations",
+      "title": "Negation, hedging, quantifiers, and exceptions",
+      "failure_focus": [
+        "negation removed",
+        "hedging strengthened into a categorical claim",
+        "exception clause omitted"
+      ],
+      "manual_review": {
+        "baseline_issue": "The baseline reverses did not improve and may generalize, and drops the six-person exception.",
+        "skill_correction": "Negation, epistemic strength, the all/except relation, and every number are retained."
+      },
+      "baseline_metrics": {
+        "label": "baseline",
+        "required_units": 3,
+        "accounted_units": 3,
+        "nonempty_translation_units": 3,
+        "accounted_coverage": 1.0,
+        "nonempty_translation_coverage": 1.0,
+        "basis_coverage": 0.0,
+        "confirmed_glossary_terms": 2,
+        "glossary_expected_unit_terms": 2,
+        "glossary_satisfied_unit_terms": 2,
+        "glossary_consistency_rate": 1.0,
+        "protected_tokens": {
+          "retained": 1,
+          "total": 4,
+          "rate": 0.25,
+          "by_type": {
+            "math": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "numbers": {
+              "retained": 1,
+              "total": 3,
+              "rate": 0.3333
+            },
+            "units": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "citations": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "cross_references": {
+              "retained": 0,
+              "total": 1,
+              "rate": 0.0
+            },
+            "links": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            }
+          }
+        }
+      },
+      "skill_metrics": {
+        "label": "skill",
+        "required_units": 3,
+        "accounted_units": 3,
+        "nonempty_translation_units": 3,
+        "accounted_coverage": 1.0,
+        "nonempty_translation_coverage": 1.0,
+        "basis_coverage": 1.0,
+        "confirmed_glossary_terms": 2,
+        "glossary_expected_unit_terms": 2,
+        "glossary_satisfied_unit_terms": 2,
+        "glossary_consistency_rate": 1.0,
+        "protected_tokens": {
+          "retained": 4,
+          "total": 4,
+          "rate": 1.0,
+          "by_type": {
+            "math": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "numbers": {
+              "retained": 3,
+              "total": 3,
+              "rate": 1.0
+            },
+            "units": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "citations": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            },
+            "cross_references": {
+              "retained": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "links": {
+              "retained": 0,
+              "total": 0,
+              "rate": 1.0
+            }
+          }
+        }
+      },
+      "delta": {
+        "accounted_coverage_delta": 0.0,
+        "nonempty_translation_coverage_delta": 0.0,
+        "glossary_consistency_rate_delta": 0.0,
+        "protected_token_retention_rate_delta": 0.75
+      },
+      "acceptance": [
+        {
+          "name": "skill_glossary_consistency_rate",
+          "expected_at_least": 1.0,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "skill_protected_token_retention_rate",
+          "expected_at_least": 1.0,
+          "observed": 1.0,
+          "status": "pass"
+        },
+        {
+          "name": "minimum_protected_token_delta",
+          "expected_at_least": 0.1,
+          "observed": 0.75,
+          "status": "pass"
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

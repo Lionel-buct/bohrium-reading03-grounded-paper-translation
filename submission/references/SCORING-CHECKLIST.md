@@ -1,0 +1,52 @@
+# Scoring checklist
+
+This checklist maps the public 100-point rubric to concrete artifacts. It is an authoring and review checklist, not a claim that any score has been awarded.
+
+## Actual effect - 40 points
+
+- [ ] Task completion: every required unit has a non-empty target and an honest status.
+- [ ] Correctness: terminology follows the confirmed glossary; negation, hedging, scope, references, equations, numbers, units, and citations match the source.
+- [ ] Completeness: headings, body paragraphs, captions, table headers, equation units, conclusions, and requested contract fields are covered.
+- [ ] Verifiability: every segment has a page/block anchor and a concrete `basis`; unresolved items identify page and unit ID.
+
+Evidence: `translation.json`, `bilingual.md`, `evidence-map.json`, `translation-check.json`, `translation-evidence.json`.
+
+## Use gain - 25 points
+
+- [ ] Quality gain: protected-token retention and terminology consistency are measured on the supplied task.
+- [ ] Efficiency gain: batching and stable IDs remove manual reordering; report time/request savings only when run metadata exists.
+- [ ] Gain verifiability: use a same-source baseline when available; otherwise report `not_measured` and point to the authored regression benchmark as method evidence.
+
+Evidence: `translation-evidence.json`, `benchmark-evidence.json`, `EVIDENCE.md`.
+
+## Innovation gain - 15 points
+
+- [ ] New capability: stable page/block IDs, confirmed terminology lock, source-drift rejection, and protected scientific tokens are executable checks.
+- [ ] Method improvement: context-carrying batches preserve cross-page and cross-column continuity.
+- [ ] Innovation evidence: benchmark cases demonstrate terminology drift, evidence loss, and relation/negation failures under identical inputs.
+
+Evidence: `scripts/`, `translation-check.json`, `benchmark-evidence.json`.
+
+## Reliability - 10 points
+
+- [ ] Invocation and usability: valid frontmatter, complete runbook, and explicit input/output paths.
+- [ ] Stability: source hashes, duplicate-unit rejection, pending-state rejection, batch merge checks, and repeatable smoke tests.
+- [ ] Exception handling: OCR fallback, page rendering, source drift, unreadable notation, partial delivery, and manual-review records.
+
+Evidence: `SKILL.md`, `README.md`, `scripts/prepare_case.py`, `scripts/merge_batches.py`, `references/failure-handling.md`.
+
+## Ecosystem contribution - 10 points
+
+- [ ] Documentation: usage, dependencies, schemas, status rules, limitations, and maintenance are complete.
+- [ ] Reusability: scripts, glossary schema, batch flow, field dictionary, and regression fixtures work without domain-specific private files.
+- [ ] Sharing value: `GITHUB_URL.txt` points directly to an anonymously accessible public repository path.
+
+Evidence: entire bundle, `benchmarks/`, `GITHUB_URL.txt`.
+
+## GitHub bonus - up to 5 points
+
+- [ ] The repository is public and accessible while signed out.
+- [ ] `GITHUB_URL.txt` contains the direct repository/path URL and an optional relative file line.
+- [ ] No credentials, private papers, local author paths, or unreviewed formal answers are included.
+
+Evidence: `GITHUB_URL.txt`, public repository check.

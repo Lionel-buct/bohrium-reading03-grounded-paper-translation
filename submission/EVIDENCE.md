@@ -1,0 +1,72 @@
+# Measured regression evidence
+
+This page records the reproducible local regression result for version `3.0.0`. It is method evidence only.
+
+## What was measured
+
+The benchmark compares authored failure-mode controls with source-grounded corrected
+translations. Both conditions use the same source units, glossary, required-unit IDs,
+and measurement code from `scripts/build_evidence_report.py`.
+
+Run it from the submission root:
+
+```bash
+python3 scripts/run_benchmark.py --root benchmarks --out benchmark-evidence.json
+```
+
+`benchmark-evidence.json` is the machine-readable output from this command.
+
+## Aggregate result
+
+| Metric | Authored failure control | Corrected workflow | Delta |
+|---|---:|---:|---:|
+| Confirmed-glossary consistency | 0.6667 | 1.0000 | +0.3333 |
+| Protected-token retention | 0.4081 | 1.0000 | +0.5919 |
+
+Across three authored cases, the corrected workflow retained all measured protected
+tokens: `23/23` aggregate occurrences. The aggregate consists of numbers, units,
+math, citations, cross-references, and URL/DOI evidence.
+
+## Case results
+
+| Case | Failure mode | Glossary before/after | Protected tokens before/after |
+|---|---|---|---|
+| `terminology` | Terminology drift and dropped citation | 0.0000 / 1.0000 | 0.6667 / 1.0000 |
+| `evidence` | Lost count, unit, table/figure/equation identifier, and DOI | 1.0000 / 1.0000 | 0.3077 / 1.0000 |
+| `relations` | Reversed negation, strengthened hedging, omitted exception | 1.0000 / 1.0000 | 0.2500 / 1.0000 |
+
+The `evidence` case also verifies URL/DOI extraction after English terminal punctuation
+is replaced by Chinese punctuation. This prevents a preserved link from being marked
+as missing merely because the sentence punctuation changed.
+
+## What the result supports
+
+The result supports these implementation claims:
+
+- confirmed glossary targets are enforced across units;
+- numbers, units, equations, citation markers, cross-references, and URL/DOI values
+  are checked as preserved occurrences;
+- the production evidence report and regression runner use the same metric logic;
+- all measured corrected outputs pass the declared acceptance checks.
+
+## Limitations
+
+- The failure controls are authored regression fixtures, not outputs from a baseline
+  model run.
+- The corrected files are authored controls for deterministic testing, not hidden-case
+  answers.
+- The numbers above are not official Bohrium scores.
+- The result does not claim a time or request saving because no matched run-time
+  metadata is included.
+- The platform's fixed three-case comparison and three repetitions remain the only
+  valid source of an official performance comparison.
+
+## Reproduce from scratch
+
+From `submission/`:
+
+```bash
+python3 scripts/run_benchmark.py --root benchmarks --out benchmark-evidence.json
+python3 scripts/smoke_test.py
+python3 scripts/check_bundle.py --root .
+```

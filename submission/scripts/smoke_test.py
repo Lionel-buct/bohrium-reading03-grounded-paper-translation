@@ -1,0 +1,501 @@
+#!/usr/bin/env python3
+"""Run deterministic end-to-end and negative checks for the translation Skill."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from check_translation import URL_OR_DOI
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+EXAMPLES = ROOT / "examples"
+
+
+def run(command: list[str], expected: int = 0) -> subprocess.CompletedProcess[str]:
+    environment = os.environ.copy()
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    process = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+    if process.returncode != expected:
+        raise AssertionError(
+            "Unexpected exit code "
+            f"{process.returncode}, expected {expected}\n"
+            f"command: {command}\nstdout:\n{process.stdout}\nstderr:\n{process.stderr}"
+        )
+    return process
+
+
+def read_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_json(path: Path, value: Any) -> None:
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    checks: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="translation-skill-smoke-") as temporary:
+        temp = Path(temporary)
+        input_dir = temp / "input"
+        output_dir = temp / "output"
+        work_dir = temp / "work"
+        batch_dir = work_dir / "translation-batches"
+        input_dir.mkdir()
+        output_dir.mkdir()
+        work_dir.mkdir()
+        shutil.copy2(EXAMPLES / "mini-paper.txt", input_dir / "paper.txt")
+        shutil.copy2(EXAMPLES / "illustrative-case.json", input_dir / "case.json")
+        (input_dir / "task.md").write_text(
+            "Translate the supplied paper into Chinese and return the case output contract fields.\n",
+            encoding="utf-8",
+        )
+
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "prepare_case.py"),
+                "--case",
+                str(input_dir / "case.json"),
+                "--input-root",
+                str(input_dir),
+                "--task",
+                str(input_dir / "task.md"),
+                "--output-dir",
+                str(output_dir),
+                "--work-dir",
+                str(work_dir),
+            ]
+        )
+        source_blocks = read_json(output_dir / "source-blocks.json")
+        preparation = read_json(output_dir / "preparation.json")
+        assert source_blocks["unit_count"] == 6, source_blocks
+        assert preparation["required_contract_fields"] == [
+            "translation_summary",
+            "terminology_decisions",
+        ], preparation
+        source_audit = read_json(output_dir / "source-audit.json")
+        assert source_audit["unit_count"] == 6, source_audit
+        assert source_audit["page_count"] == 1, source_audit
+        checks.append("case preparation extracted six units and discovered the output contract")
+
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "init_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--output-dir",
+                str(output_dir),
+            ]
+        )
+        template = read_json(output_dir / "translation.json")
+        assert all("basis" in unit and "kind" in unit for unit in template["units"])
+        assert (output_dir / "glossary.json").exists()
+        checks.append("translation workspace initialized with kind and per-unit basis fields")
+
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "prepare_batches.py"),
+                "--translation",
+                str(output_dir / "translation.json"),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(batch_dir),
+                "--max-units",
+                "2",
+            ]
+        )
+        manifest = read_json(batch_dir / "manifest.json")
+        assert manifest["batch_count"] == 3, manifest
+        batch_one = read_json(Path(manifest["batches"][0]))
+        assert "context_after" in batch_one and "context_before" in batch_one, batch_one
+        checks.append("long-document batching carries surrounding context")
+
+        shutil.copy2(
+            EXAMPLES / "illustrative-translation.json",
+            output_dir / "translation.json",
+        )
+        shutil.copy2(
+            EXAMPLES / "illustrative-glossary.json",
+            output_dir / "glossary.json",
+        )
+        shutil.copy2(
+            EXAMPLES / "illustrative-contract-results.json",
+            output_dir / "contract-results.json",
+        )
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "finalize_case.py"),
+                "--case-json",
+                str(input_dir / "case.json"),
+                "--output-dir",
+                str(output_dir),
+            ]
+        )
+        check = read_json(output_dir / "translation-check.json")
+        delivery = read_json(output_dir / "delivery-check.json")
+        result = read_json(output_dir / "result.json")
+        assert check["coverage"] == 1.0, check
+        assert check["metrics"]["basis_coverage"] == 1.0, check
+        assert check["metrics"]["glossary_consistency_rate"] == 1.0, check
+        assert delivery["status"] == "success", delivery
+        assert result["status"] == "success", result
+        assert result["translation_summary"], result
+        assert result["terminology_decisions"], result
+        assert (output_dir / "glossary.md").stat().st_size > 0
+        checks.append("end-to-end package passes quality, contract, and delivery gates")
+
+        bad_translation = read_json(EXAMPLES / "illustrative-translation.json")
+        bad_translation["units"][1]["translation"] = bad_translation["units"][1][
+            "translation"
+        ].replace(" [12]", "")
+        bad_path = output_dir / "translation-bad-citation.json"
+        write_json(bad_path, bad_translation)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(bad_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        bad_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "citation_not_preserved"
+            for issue in bad_report["issues"]
+        ), bad_report
+        checks.append("negative check detected a removed citation")
+
+        bad_number = read_json(EXAMPLES / "illustrative-translation.json")
+        bad_number["units"][2]["translation"] = bad_number["units"][2][
+            "translation"
+        ].replace("75%", "约七成五")
+        number_path = output_dir / "translation-bad-number.json"
+        write_json(number_path, bad_number)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(number_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        number_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "number_not_preserved"
+            for issue in number_report["issues"]
+        ), number_report
+        checks.append("negative check detected a changed numeric value")
+
+        no_basis = read_json(EXAMPLES / "illustrative-translation.json")
+        no_basis["units"][0]["basis"] = ""
+        no_basis_path = output_dir / "translation-no-basis.json"
+        write_json(no_basis_path, no_basis)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(no_basis_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        basis_report = read_json(output_dir / "translation-check.json")
+        assert any(issue["code"] == "basis_missing" for issue in basis_report["issues"])
+        checks.append("negative check detected a missing translation basis")
+
+        source_preserved = read_json(EXAMPLES / "illustrative-translation.json")
+        for unit in source_preserved["units"]:
+            unit["translation"] = unit["source"]
+            unit["status"] = "preserved"
+            unit["basis"] = "Source-preservation negative test."
+        preserved_path = output_dir / "translation-source-preserved.json"
+        write_json(preserved_path, source_preserved)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(preserved_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        language_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "target_language_missing"
+            for issue in language_report["issues"]
+        ), language_report
+        checks.append("negative check rejected source-preserved prose in a Chinese task")
+
+        untranslated = read_json(EXAMPLES / "illustrative-translation.json")
+        for unit in untranslated["units"]:
+            unit["translation"] = ""
+            unit["status"] = "non_translatable"
+            unit["basis"] = "Negative test attempting to bypass translation."
+        untranslated_path = output_dir / "translation-untranslated.json"
+        write_json(untranslated_path, untranslated)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(untranslated_path),
+                "--glossary",
+                str(output_dir / "glossary.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        untranslated_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "empty_translation"
+            for issue in untranslated_report["issues"]
+        ), untranslated_report
+        checks.append("negative check rejected empty non_translatable units")
+
+        bad_result = read_json(output_dir / "result.json")
+        bad_result.pop("translation_summary", None)
+        bad_result_path = output_dir / "result-missing-contract.json"
+        write_json(bad_result_path, bad_result)
+        shutil.copy2(bad_result_path, output_dir / "result.json")
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_delivery.py"),
+                "--case-json",
+                str(input_dir / "case.json"),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        bad_delivery = read_json(output_dir / "delivery-check.json")
+        assert any(
+            issue["code"] == "contract_field_missing"
+            for issue in bad_delivery["issues"]
+        ), bad_delivery
+        checks.append("negative check rejected a missing contract field")
+
+        candidate_glossary = read_json(EXAMPLES / "illustrative-glossary.json")
+        for term in candidate_glossary.get("terms", []):
+            term["status"] = "candidate"
+        candidate_glossary_path = output_dir / "glossary-candidates-only.json"
+        write_json(candidate_glossary_path, candidate_glossary)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "check_translation.py"),
+                "--source-blocks",
+                str(output_dir / "source-blocks.json"),
+                "--translation",
+                str(EXAMPLES / "illustrative-translation.json"),
+                "--glossary",
+                str(candidate_glossary_path),
+                "--output-dir",
+                str(output_dir),
+            ],
+            expected=1,
+        )
+        candidate_report = read_json(output_dir / "translation-check.json")
+        assert any(
+            issue["code"] == "glossary_not_confirmed"
+            for issue in candidate_report["issues"]
+        ), candidate_report
+        checks.append("candidate-only terminology cannot claim successful completion")
+
+        batch_output = temp / "batch-output"
+        batch_work = temp / "batch-work"
+        batch_output.mkdir()
+        batch_work.mkdir()
+        shutil.copy2(output_dir / "source-blocks.json", batch_output / "source-blocks.json")
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "init_translation.py"),
+                "--source-blocks",
+                str(batch_output / "source-blocks.json"),
+                "--output-dir",
+                str(batch_output),
+            ]
+        )
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "prepare_batches.py"),
+                "--translation",
+                str(batch_output / "translation.json"),
+                "--glossary",
+                str(batch_output / "glossary.json"),
+                "--output-dir",
+                str(batch_work / "translation-batches"),
+                "--max-units",
+                "2",
+            ]
+        )
+        batch_manifest = read_json(batch_work / "translation-batches" / "manifest.json")
+        for batch_file in batch_manifest["batches"]:
+            batch_path = Path(batch_file)
+            batch = read_json(batch_path)
+            for unit in batch["units"]:
+                unit["translation"] = unit["source"]
+                unit["status"] = "preserved"
+                unit["basis"] = "Source-preserving batch plumbing test."
+            write_json(batch_path, batch)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "merge_batches.py"),
+                "--translation",
+                str(batch_output / "translation.json"),
+                "--batch-dir",
+                str(batch_work / "translation-batches"),
+                "--strict",
+            ]
+        )
+        merged = read_json(batch_output / "translation.json")
+        assert all(unit["status"] == "preserved" for unit in merged["units"])
+        checks.append("completed batches merged back without source drift")
+
+        ocr_input = temp / "ocr-input"
+        ocr_output = temp / "ocr-output"
+        ocr_work = temp / "ocr-work"
+        ocr_pages = ocr_work / "ocr-pages"
+        ocr_input.mkdir()
+        ocr_output.mkdir()
+        ocr_pages.mkdir(parents=True)
+        shutil.copy2(EXAMPLES / "mini-paper.txt", ocr_input / "paper.txt")
+        shutil.copy2(EXAMPLES / "illustrative-case.json", ocr_input / "case.json")
+        (ocr_input / "task.md").write_text(
+            "Translate the supplied paper into Chinese.\n",
+            encoding="utf-8",
+        )
+        (ocr_pages / "page-001.txt").write_text(
+            "Abstract\n\nA grounded translation preserves terminology and evidence [12].\n",
+            encoding="utf-8",
+        )
+        (ocr_pages / "page-003.txt").write_text(
+            "Results\n\nThe measured value was 75% in 24 samples.\n",
+            encoding="utf-8",
+        )
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "prepare_case.py"),
+                "--case",
+                str(ocr_input / "case.json"),
+                "--input-root",
+                str(ocr_input),
+                "--task",
+                str(ocr_input / "task.md"),
+                "--output-dir",
+                str(ocr_output),
+                "--work-dir",
+                str(ocr_work),
+                "--ocr-dir",
+                str(ocr_pages),
+            ]
+        )
+        ocr_blocks = read_json(ocr_output / "source-blocks.json")
+        ocr_audit = read_json(ocr_output / "source-audit.json")
+        assert ocr_blocks["extraction_method"] == "platform-ocr-page-text", ocr_blocks
+        assert ocr_blocks["page_count"] == 3, ocr_blocks
+        assert {unit["page"] for unit in ocr_blocks["units"]} == {1, 3}, ocr_blocks
+        assert ocr_blocks["units"][0]["id"] == "p001-b001", ocr_blocks
+        assert ocr_audit["visual_review_queue"] == [
+            {"page": 2, "reasons": ["no_extractable_text"]}
+        ], ocr_audit
+        checks.append("OCR page text enters the same page-aware unit and audit pipeline")
+
+        illustrative_result = read_json(EXAMPLES / "illustrative-result.json")
+        assert illustrative_result["illustrative_notice"].startswith("Synthetic")
+        assert illustrative_result["case_id"] == "illustrative-translation-example"
+        assert illustrative_result["status"] == "success"
+        checks.append("illustrative result is valid and explicitly marked synthetic")
+
+        link_samples = {
+            "https://doi.org/10.1000/example.": ["https://doi.org/10.1000/example"],
+            "doi:10.1000/example；": ["doi:10.1000/example"],
+            "https://example.org/path": ["https://example.org/path"],
+        }
+        for text, expected_links in link_samples.items():
+            assert URL_OR_DOI.findall(text) == expected_links, (text, URL_OR_DOI.findall(text))
+        checks.append("link extraction excludes sentence punctuation without changing the URL")
+
+        benchmark_output = temp / "benchmark-evidence.json"
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "run_benchmark.py"),
+                "--root",
+                str(ROOT / "benchmarks"),
+                "--out",
+                str(benchmark_output),
+            ]
+        )
+        benchmark = read_json(benchmark_output)
+        assert benchmark["status"] == "success", benchmark
+        assert benchmark["aggregate"]["case_count"] == 3, benchmark
+        assert benchmark["aggregate"]["skill_glossary_consistency_rate"] == 1.0, benchmark
+        assert benchmark["aggregate"]["skill_protected_token_retention_rate"] == 1.0, benchmark
+        checks.append("authored regression benchmark passes all three failure-mode cases")
+
+    run(
+        [sys.executable, str(SCRIPTS / "check_bundle.py"), "--root", str(ROOT)]
+    )
+    checks.append("submission bundle satisfies file, encoding, size, and symlink limits")
+
+    print("PASS")
+    for check in checks:
+        print(f"- {check}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

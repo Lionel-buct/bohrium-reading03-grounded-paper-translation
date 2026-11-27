@@ -1,0 +1,60 @@
+{
+  "schema_version": "translation-benchmark/v1",
+  "description": "Authored failure-mode regression fixtures for the Grounded Paper Translation workflow. These are not model-generated baselines, hidden-case answers, or official platform scores.",
+  "cases": [
+    {
+      "id": "terminology",
+      "title": "Terminology drift and citation loss",
+      "failure_focus": [
+        "one concept translated with three different Chinese names",
+        "a bracket citation dropped from a numeric finding"
+      ],
+      "expected": {
+        "skill_glossary_consistency_rate": 1.0,
+        "skill_protected_token_retention_rate": 1.0,
+        "minimum_glossary_delta": 0.5,
+        "minimum_protected_token_delta": 0.1
+      },
+      "manual_review": {
+        "baseline_issue": "The LLM term drifts between 大型语言模型 and 大模型, and [12] is lost.",
+        "skill_correction": "The confirmed term 大语言模型 is applied everywhere and [12] is retained."
+      }
+    },
+    {
+      "id": "evidence",
+      "title": "Hardware, units, tables, equations, and DOI retention",
+      "failure_focus": [
+        "hardware count and table identifier omitted",
+        "unit changed and figure identifier omitted",
+        "DOI removed from an equation-reference sentence"
+      ],
+      "expected": {
+        "skill_glossary_consistency_rate": 1.0,
+        "skill_protected_token_retention_rate": 1.0,
+        "minimum_protected_token_delta": 0.2
+      },
+      "manual_review": {
+        "baseline_issue": "The baseline changes 5 mM to 5 M and drops Table 1, Figure 2, and the DOI.",
+        "skill_correction": "Counts, units, cross-references, equation labels, and the DOI are preserved exactly."
+      }
+    },
+    {
+      "id": "relations",
+      "title": "Negation, hedging, quantifiers, and exceptions",
+      "failure_focus": [
+        "negation removed",
+        "hedging strengthened into a categorical claim",
+        "exception clause omitted"
+      ],
+      "expected": {
+        "skill_glossary_consistency_rate": 1.0,
+        "skill_protected_token_retention_rate": 1.0,
+        "minimum_protected_token_delta": 0.1
+      },
+      "manual_review": {
+        "baseline_issue": "The baseline reverses did not improve and may generalize, and drops the six-person exception.",
+        "skill_correction": "Negation, epistemic strength, the all/except relation, and every number are retained."
+      }
+    }
+  ]
+}

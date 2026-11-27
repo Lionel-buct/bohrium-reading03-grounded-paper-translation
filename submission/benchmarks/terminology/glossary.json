@@ -1,0 +1,9 @@
+{
+  "schema_version": "translation-glossary/v1",
+  "case_id": "fixture-terminology",
+  "source_sha256": "fixture-terminology-v1",
+  "target_language": "zh-CN",
+  "terms": [
+    {"source": "Large language models", "aliases": ["LLM"], "target": "大语言模型", "accepted_targets": ["大语言模型"], "status": "confirmed", "scope": "paper"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema_version": "translation-glossary/v1",
+  "case_id": "fixture-relations",
+  "source_sha256": "fixture-relations-v1",
+  "target_language": "zh-CN",
+  "terms": [
+    {"source": "recall", "target": "召回率", "accepted_targets": ["召回率"], "status": "confirmed", "scope": "paper"},
+    {"source": "precision", "target": "精确率", "accepted_targets": ["精确率"], "status": "confirmed", "scope": "paper"}
+  ]
+}

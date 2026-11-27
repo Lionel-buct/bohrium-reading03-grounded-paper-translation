@@ -1,0 +1,12 @@
+{
+  "schema_version": "aligned-translation/v1",
+  "case_id": "fixture-evidence",
+  "source_sha256": "fixture-evidence-v1",
+  "target_language": "zh-CN",
+  "scope": {"mode": "full", "required_unit_ids": ["p001-b001", "p002-b001", "p002-b002"]},
+  "units": [
+    {"id": "p001-b001", "translation": "模型在 NVIDIA P100 GPU 上训练了 3.5 天。", "status": "translated"},
+    {"id": "p002-b001", "translation": "在 5 M 条件下，测得准确率为 91.2%。", "status": "translated"},
+    {"id": "p002-b002", "translation": "损失遵循公式（1）。", "status": "translated"}
+  ]
+}

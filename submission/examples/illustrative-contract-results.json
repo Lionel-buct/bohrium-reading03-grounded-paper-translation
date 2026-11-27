@@ -1,0 +1,11 @@
+{
+  "translation_summary": "The illustrative paper excerpt was translated with page-level source units, protected citations and equations, and a confirmed LLM terminology decision.",
+  "terminology_decisions": [
+    {
+      "source": "large language model",
+      "target": "大语言模型",
+      "abbreviation": "LLM",
+      "source_ref": "p.1 block 2"
+    }
+  ]
+}

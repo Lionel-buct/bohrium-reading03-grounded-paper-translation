@@ -1,0 +1,14 @@
+{
+  "schema_version": "translation-glossary/v1",
+  "case_id": "illustrative-translation-example",
+  "target_language": "zh-CN",
+  "terms": [
+    {
+      "source": "large language model",
+      "target": "大语言模型",
+      "abbreviation": "LLM",
+      "status": "confirmed",
+      "note": "Illustrative glossary entry."
+    }
+  ]
+}

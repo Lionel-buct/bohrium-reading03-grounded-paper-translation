@@ -1,0 +1,12 @@
+{
+  "schema_version": "aligned-translation/v1",
+  "case_id": "fixture-relations",
+  "source_sha256": "fixture-relations-v1",
+  "target_language": "zh-CN",
+  "scope": {"mode": "full", "required_unit_ids": ["p001-b001", "p001-b002", "p001-b003"]},
+  "units": [
+    {"id": "p001-b001", "translation": "该干预未改善召回率，尽管精确率有所提高（Section 3.2）。", "status": "translated", "basis": "The negation did not is retained, the concessive although becomes 尽管, and Section 3.2 is preserved."},
+    {"id": "p001-b002", "translation": "这些结果表明该方法可能具有泛化能力，但不适用于非英文论文。", "status": "translated", "basis": "The hedge may remains 可能 and the negative scope is restricted to non-English papers."},
+    {"id": "p001-b003", "translation": "我们纳入了全部 120 名参与者，但不包括 6 名退出者。", "status": "translated", "basis": "The universal all and exception except are explicitly retained together with 120 and 6."}
+  ]
+}

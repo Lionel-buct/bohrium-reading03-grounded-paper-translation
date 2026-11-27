@@ -1,0 +1,68 @@
+{
+  "schema_version": "aligned-translation/v1",
+  "case_id": "illustrative-translation-example",
+  "source_sha256": "",
+  "target_language": "zh-CN",
+  "units": [
+    {
+      "id": "p001-b001",
+      "page": 1,
+      "source_ref": "p.1 block 1",
+      "source": "# Abstract",
+      "translation": "# 摘要",
+      "status": "translated",
+      "notes": "",
+      "basis": "Heading term translated with the confirmed section convention."
+    },
+    {
+      "id": "p001-b002",
+      "page": 1,
+      "source_ref": "p.1 block 2",
+      "source": "Large language models (LLMs) can accelerate scientific reading, but their outputs require verification [12].",
+      "translation": "大语言模型（LLM）可以加速科学阅读，但其输出仍需核验 [12]。",
+      "status": "translated",
+      "notes": "",
+      "basis": "Kept LLM and citation [12]; preserved the contrast expressed by but."
+    },
+    {
+      "id": "p001-b003",
+      "page": 1,
+      "source_ref": "p.1 block 3",
+      "source": "We evaluated 48 papers and found that 75% of extracted claims matched the source text (Table 2).",
+      "translation": "我们评估了 48 篇论文，发现提取出的论断中有 75% 与原文一致（表 2）。",
+      "status": "translated",
+      "notes": "",
+      "basis": "Preserved 48, 75%, and the Table 2 cross-reference as 表 2."
+    },
+    {
+      "id": "p001-b004",
+      "page": 1,
+      "source_ref": "p.1 block 4",
+      "source": "The model reports a score of \\(\\mathrm{F1}=0.91\\) and a 12.5% error reduction.",
+      "translation": "该模型报告的得分为 \\(\\mathrm{F1}=0.91\\)，错误率降低 12.5%。",
+      "status": "translated",
+      "notes": "",
+      "basis": "Kept the equation token F1=0.91 and numeric value 12.5% unchanged."
+    },
+    {
+      "id": "p001-b005",
+      "page": 1,
+      "source_ref": "p.1 block 5",
+      "source": "## Conclusion",
+      "translation": "## 结论",
+      "status": "translated",
+      "notes": "",
+      "basis": "Heading term translated consistently with the paper section labels."
+    },
+    {
+      "id": "p001-b006",
+      "page": 1,
+      "source_ref": "p.1 block 6",
+      "source": "LLM-assisted reading is useful only when page-level evidence is retained.",
+      "translation": "只有在保留页级证据时，LLM 辅助阅读才有实用价值。",
+      "status": "translated",
+      "notes": "",
+      "basis": "Preserved the restrictive only-when relation and the LLM identifier."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": "aligned-translation/v1",
+  "case_id": "fixture-evidence",
+  "source_sha256": "fixture-evidence-v1",
+  "target_language": "zh-CN",
+  "scope": {"mode": "full", "required_unit_ids": ["p001-b001", "p002-b001", "p002-b002"]},
+  "units": [
+    {"id": "p001-b001", "translation": "我们在 8 块 NVIDIA P100 GPU 上将模型训练了 3.5 天（Table 1）。", "status": "translated", "basis": "The hardware count 8, device count, duration 3.5 days, and Table 1 identifier are preserved."},
+    {"id": "p002-b001", "translation": "在 5 mM 条件下，测得准确率为 91.2%（Figure 2）。", "status": "translated", "basis": "The concentration unit mM, accuracy 91.2%, and Figure 2 identifier are preserved."},
+    {"id": "p002-b002", "translation": "损失遵循 Eq. (1)；参见 https://doi.org/10.1000/example。", "status": "translated", "basis": "Equation identifier Eq. (1) and the DOI URL are preserved verbatim."}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": "source-blocks/v1",
+  "case_id": "fixture-evidence",
+  "source_path": "fixture:evidence",
+  "source_sha256": "fixture-evidence-v1",
+  "source_type": "text",
+  "extraction_method": "authored-regression-fixture",
+  "page_count": 2,
+  "unit_count": 3,
+  "target_language": "zh-CN",
+  "pages": [{"page": 1}, {"page": 2}],
+  "units": [
+    {"id": "p001-b001", "page": 1, "source_ref": "p.1 block 1", "kind": "body", "text": "We trained the model for 3.5 days on 8 NVIDIA P100 GPUs (Table 1)."},
+    {"id": "p002-b001", "page": 2, "source_ref": "p.2 block 1", "kind": "body", "text": "The measured accuracy was 91.2% at 5 mM (Figure 2)."},
+    {"id": "p002-b002", "page": 2, "source_ref": "p.2 block 2", "kind": "equation", "text": "The loss follows Eq. (1); see https://doi.org/10.1000/example."}
+  ]
+}

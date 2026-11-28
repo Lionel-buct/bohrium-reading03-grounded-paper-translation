@@ -33,12 +33,10 @@ python3 scripts/init_translation.py \
 python3 scripts/prepare_batches.py \
   --translation /tmp/illustrative-translation/output/translation.json \
   --glossary /tmp/illustrative-translation/output/glossary.json \
-  --output-dir /tmp/illustrative-translation/work/translation-batches \
-  --max-units 8 \
-  --max-chars 5000
+  --output-dir /tmp/illustrative-translation/work/translation-batches
 ```
 
-For this synthetic example, treat `batch-###.json` as read-only source context. Copy the corresponding reviewed `translation`, `notes`, and `basis` values from `illustrative-translation.json` into each `batch-###.response.json` template; omit `status` for translated prose. Merge after each response and check progress:
+For this synthetic example, treat `batch-###.json` as read-only source context. Copy the corresponding reviewed `translation`, `notes`, and `basis` values from `illustrative-translation.json` into each `batch-###.response.json` template; omit `status` for translated prose. Merge the completed responses together and check progress:
 
 ```bash
 python3 scripts/merge_batches.py \

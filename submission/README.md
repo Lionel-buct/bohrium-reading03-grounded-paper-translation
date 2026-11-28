@@ -2,7 +2,7 @@
 
 A portable scientific-translation workflow built for the Bohrium reading challenge. It turns an actual PDF, DOCX, or text paper into page-aware bilingual translation artifacts with controlled terminology, context-carrying long-document batches, same-batch semantic review, protected scientific tokens, case-contract validation, and measured evidence.
 
-Version: `3.2.0`
+Version: `3.3.0`
 
 ## What problem it solves
 
@@ -131,12 +131,12 @@ Candidate terminology is only a review queue. When repeated technical terms exis
 python3 /skills/weekly-skill/scripts/prepare_batches.py \
   --translation /app/output/translation.json \
   --glossary /app/output/glossary.json \
-  --output-dir /app/work/translation-batches \
-  --max-units 8 \
-  --max-chars 5000
+  --output-dir /app/work/translation-batches
 ```
 
-`batch-###.json` is read-only context and includes a per-unit `quality_focus`. Translate the complete batch first, then perform a second semantic pass over sentence boundaries, referents, negation and quantifier scope, logical relations, hedging, terminology, tables, caption panels, and protected evidence. Fill each unit's `id`, `translation`, `notes`, and `basis`, set `review.completed` to `true`, list the six required review checks, and merge immediately. Omit `status` for ordinary translated prose. The v2 merger rejects a completed response without the semantic review record.
+The batch size is budget-aware by default. `manifest.json -> budget_plan` reports the chosen batch size, the projected batch count, the projected model-request count, and whether that fits the 64-request platform budget. `within_budget: false` means the document cannot be finished at any safe batch size, so scope must be narrowed or a partial result delivered deliberately. `--max-units`/`--max-chars` remain available as an explicit override.
+
+`batch-###.json` is read-only context and includes a per-unit `quality_focus`. Translate the complete batch first, then perform a second semantic pass over sentence boundaries, referents, negation and quantifier scope, logical relations, hedging, terminology, tables, caption panels, and protected evidence. Fill each unit's `id`, `translation`, `notes`, and `basis`, set `review.completed` to `true`, list the six required review checks, and merge every 2-3 completed responses in one call. Omit `status` for ordinary translated prose. The v2 merger rejects a completed response without the semantic review record.
 
 Run `prepare_batches.py` once. It refuses to overwrite response templates that already contain work; use `--reset` only when intentionally discarding all batch progress.
 
@@ -163,6 +163,18 @@ The progress command returns `1` until all required units are present with a fin
 Edit `contract-results.json`. Every required field must contain actual case content. Use `not reported by the supplied source` with a page/unit reference when a requested item is absent; do not invent a value.
 
 ### 6. Finalize
+
+Run a safety checkpoint right after the first merge, so an interrupted run still ships a real, honestly-labelled result:
+
+```bash
+python3 /skills/weekly-skill/scripts/finalize_case.py \
+  --case-json /input/case.json \
+  --output-dir /app/output \
+  --contract-results /app/output/contract-results.json \
+  --checkpoint
+```
+
+`--checkpoint` reports `checkpoint: true` in `finalize-report.json`, keeps going when a gate fails, and succeeds as long as a parseable `result.json` was written. The final run below overwrites those checkpoint artifacts.
 
 ```bash
 python3 /skills/weekly-skill/scripts/finalize_case.py \

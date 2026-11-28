@@ -99,13 +99,146 @@ def completed_response_templates(output_dir: Path) -> list[str]:
     return completed
 
 
+def simulate_batch_count(
+    pending: list[dict[str, Any]], units_limit: int, chars_limit: int
+) -> int:
+    """Count the batches the real batching loop will produce for these limits."""
+    batches = 0
+    current_units = 0
+    current_chars = 0
+    for unit in pending:
+        chars = len(str(unit.get("source", "")))
+        if current_units and (
+            current_units >= units_limit or current_chars + chars > chars_limit
+        ):
+            batches += 1
+            current_units = 0
+            current_chars = 0
+        current_units += 1
+        current_chars += chars
+    if current_units:
+        batches += 1
+    return batches
+
+
+def plan_batch_limits(
+    pending: list[dict[str, Any]],
+    *,
+    max_units: int | None,
+    max_chars: int | None,
+    request_budget: int,
+    reserve_requests: int,
+    requests_per_batch: float,
+    max_units_cap: int,
+    max_chars_cap: int,
+) -> dict[str, Any]:
+    """Choose per-batch limits so the case fits inside the model-request budget.
+
+    The platform allows 64 model requests and 900 seconds per case. Every batch
+    costs at least one request to fill its response plus a share of a merge, so
+    splitting a long paper into many small batches can exhaust the budget before
+    the translation finishes. Because a larger batch never increases the request
+    count, the planner uses the largest batch that still fits comfortably inside
+    the 16384-token response limit, and then reports the projected request count
+    honestly instead of assuming the work will fit.
+    """
+    total_units = len(pending)
+    total_chars = sum(len(str(unit.get("source", ""))) for unit in pending)
+    per_batch = max(0.1, float(requests_per_batch))
+    batch_budget = max(1, int((request_budget - reserve_requests) // per_batch))
+
+    explicit = max_units is not None or max_chars is not None
+    if explicit:
+        reason = "explicit_limits"
+        chosen_units = max(1, max_units) if max_units is not None else max(1, max_units_cap)
+        chosen_chars = max(1, max_chars) if max_chars is not None else max(500, max_chars_cap)
+    else:
+        reason = "largest_safe_batch"
+        chosen_units = max(1, max_units_cap)
+        chosen_chars = max(500, max_chars_cap)
+
+    projected_batches = simulate_batch_count(pending, chosen_units, chosen_chars)
+    projected_requests = round(reserve_requests + projected_batches * per_batch, 2)
+    within_budget = projected_requests <= request_budget
+    if not total_units:
+        advice = "No pending units; run translation_status.py."
+    elif within_budget:
+        advice = (
+            f"Fill {chosen_units} units per response, write 2 responses per model "
+            "response when they fit, and merge every 2-3 completed responses in one "
+            "call to stay inside the request budget."
+        )
+    else:
+        advice = (
+            "Even at the largest safe batch size the planned work exceeds the request "
+            "budget. Narrow the scope to the requested pages or sections, or deliver "
+            "the highest-risk pages first and finalize an honest partial result."
+        )
+    return {
+        "schema_version": "translation-budget-plan/v1",
+        "reason": reason,
+        "request_budget": request_budget,
+        "reserve_requests": reserve_requests,
+        "requests_per_batch": per_batch,
+        "batch_budget": batch_budget,
+        "total_pending_units": total_units,
+        "total_pending_chars": total_chars,
+        "max_units_per_batch": chosen_units,
+        "max_chars_per_batch": chosen_chars,
+        "projected_batches": projected_batches,
+        "projected_requests": projected_requests,
+        "within_budget": within_budget,
+        "advice": advice,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--translation", default="/app/output/translation.json")
     parser.add_argument("--glossary", default="/app/output/glossary.json")
     parser.add_argument("--output-dir", default="/app/work/translation-batches")
-    parser.add_argument("--max-units", type=int, default=8)
-    parser.add_argument("--max-chars", type=int, default=5000)
+    parser.add_argument(
+        "--max-units",
+        type=int,
+        default=None,
+        help="Explicit per-batch unit cap. Omit to let the request-budget planner choose.",
+    )
+    parser.add_argument(
+        "--max-chars",
+        type=int,
+        default=None,
+        help="Explicit per-batch source-character cap. Omit to let the planner choose.",
+    )
+    parser.add_argument(
+        "--request-budget",
+        type=int,
+        default=64,
+        help="Total model requests available for the case (platform limit).",
+    )
+    parser.add_argument(
+        "--reserve-requests",
+        type=int,
+        default=12,
+        help="Requests held back for setup, state checks, contract fill, and finalize.",
+    )
+    parser.add_argument(
+        "--requests-per-batch",
+        type=float,
+        default=2.4,
+        help="Conservative request estimate for one batch (read/write plus merge).",
+    )
+    parser.add_argument(
+        "--max-units-per-response",
+        type=int,
+        default=24,
+        help="Hard cap so one response stays inside the 16384-token response limit.",
+    )
+    parser.add_argument(
+        "--max-chars-per-response",
+        type=int,
+        default=14000,
+        help="Hard cap on source characters per batch so one response stays inside the limit.",
+    )
     parser.add_argument("--include-completed", action="store_true")
     parser.add_argument(
         "--reset",
@@ -171,14 +304,27 @@ def main() -> int:
             old.unlink()
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    budget_plan = plan_batch_limits(
+        pending,
+        max_units=args.max_units,
+        max_chars=args.max_chars,
+        request_budget=max(1, args.request_budget),
+        reserve_requests=max(0, args.reserve_requests),
+        requests_per_batch=args.requests_per_batch,
+        max_units_cap=max(1, args.max_units_per_response),
+        max_chars_cap=max(500, args.max_chars_per_response),
+    )
+    units_limit = max(1, int(budget_plan["max_units_per_batch"]))
+    chars_limit = max(1, int(budget_plan["max_chars_per_batch"]))
+
     batches: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
     current_chars = 0
     for unit in pending:
         chars = len(str(unit.get("source", "")))
         if current and (
-            len(current) >= max(1, args.max_units)
-            or current_chars + chars > max(1, args.max_chars)
+            len(current) >= units_limit
+            or current_chars + chars > chars_limit
         ):
             batches.append(current)
             current = []
@@ -293,16 +439,18 @@ def main() -> int:
         "status": "ready" if created else "complete",
         "pending_unit_count": len(pending),
         "total_pending_chars": total_pending_chars,
-        "max_units_per_batch": max(1, args.max_units),
-        "max_source_chars_per_batch": max(1, args.max_chars),
+        "max_units_per_batch": units_limit,
+        "max_source_chars_per_batch": chars_limit,
         "batch_count": len(created),
         "batches": created,
         "response_templates": response_templates,
+        "budget_plan": budget_plan,
         "next_action": (
             f"Complete {response_templates[0]} and merge it before creating the next response."
             if response_templates
             else "All scoped units already contain translations; run translation_status.py."
         ),
+        "request_budget_advice": budget_plan["advice"],
     }
     write_json(output_dir / "manifest.json", manifest)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))

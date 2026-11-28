@@ -2,7 +2,7 @@
 name: grounded-paper-translation
 description: Translate and analyze scientific papers with page-level provenance, enforced terminology, bilingual alignment, long-document batching, same-batch semantic review, and preservation checks for citations, equations, numbers, units, tables, caption panels, and cross-references. Use for full-paper or selected-section translation, bilingual readers, terminology-controlled translation, translation QA, and source-grounded scientific reading. 文献翻译、双语对照、术语表、长文分段续译、引用与公式核验、科研论文阅读与译后检查。
 metadata:
-  version: "3.2.0"
+  version: "3.3.0"
 ---
 
 # Grounded Paper Translation
@@ -27,12 +27,14 @@ The platform budget is 64 model requests, 900 seconds, and 16384 tokens per resp
 Execution discipline:
 
 1. Spend at most 10% of the budget on inspection and setup.
-2. Translate the highest-risk units first: title, abstract, headings, captions, equations, tables, conclusions, and units containing citations, numbers, negation, or hedging.
-3. Translate one small batch at a time, perform the required second semantic pass over the same batch, write its compact response, and merge it immediately.
-4. Run the progress reporter after each merge and finish the remaining units in descending count order.
-5. Use one targeted terminology pass over the 8-15 highest-impact repeated terms; do not spend requests re-reviewing every extracted candidate.
-6. Reserve the final 10% of the budget for `finalize_case.py` and contract repair. Never spend it on optional rendering, prose polishing, or a baseline rerun.
-7. Do not run the authoring-only `smoke_test.py` during a scored case.
+2. Treat the `prepare_batches.py` manifest as the execution plan. Its `budget_plan` block states the batch size, the projected batch count, and the projected request count for this specific document; do not invent a smaller batch size when the plan already fits.
+3. Read one batch, translate all of its units, run the required second semantic pass in the same response, and write its response file. When two response files comfortably fit inside the 16384-token response limit, write both in one response. Never split a single batch across two responses.
+4. Merge in groups: run `merge_batches.py` once after every 2-3 completed responses, then run `translation_status.py`. Merging every batch separately, and re-reading files that were already merged, are the largest avoidable request sinks.
+5. If a paper is too large to finish, translate in this order: title, abstract, headings, captions, equations, tables, conclusions, then body pages in source order.
+6. Use one targeted terminology pass over the 8-15 highest-impact repeated terms; do not spend requests re-reviewing every extracted candidate.
+7. Run `finalize_case.py --checkpoint` once after the first merge so a valid partial `result.json` exists even if the run is cut short.
+8. Reserve the last requests for the final `finalize_case.py` and contract repair. Never spend them on optional rendering, prose polishing, or a baseline rerun.
+9. Do not run the authoring-only `smoke_test.py` or `check_bundle.py` during a scored case.
 
 ## Scoring-first delivery
 
@@ -146,10 +148,28 @@ For more than one response-sized unit set, prepare batches:
 python3 /skills/weekly-skill/scripts/prepare_batches.py \
   --translation /app/output/translation.json \
   --glossary /app/output/glossary.json \
-  --output-dir /app/work/translation-batches \
-  --max-units 8 \
-  --max-chars 5000
+  --output-dir /app/work/translation-batches
 ```
+
+Do not pass a fixed `--max-units` unless you have measured that the default is wrong for this document. The default is budget-aware: it sizes each batch to the largest value that still fits the 16384-token response limit, which minimises the number of batches and therefore the requests and wall-clock time. Read `manifest.json -> budget_plan` before translating:
+
+```json
+{
+  "reason": "largest_safe_batch",
+  "request_budget": 64,
+  "batch_budget": 21,
+  "total_pending_units": 400,
+  "max_units_per_batch": 24,
+  "projected_batches": 17,
+  "projected_requests": 52.8,
+  "within_budget": true,
+  "advice": "..."
+}
+```
+
+`within_budget: false` means the planned work cannot fit the request budget even at the largest safe batch size. In that case do not start a translation you cannot finish: narrow the scope to the pages or sections the task actually requests, or translate the priority units listed in the execution discipline and deliver an honest partial result with the remaining gap recorded.
+
+Pass `--max-units`/`--max-chars` only to reproduce a measured, better plan; the manifest then reports `reason: "explicit_limits"` and the same projections.
 
 Each `batch-###.json` is read-only source context and carries surrounding source context, a per-unit `quality_focus`, and the confirmed glossary. Do not rewrite it or repeat its source fields. Translate the complete batch first, then perform a second semantic pass against the source. Write the corrected compact result to the matching `batch-###.response.json` template:
 
@@ -187,7 +207,7 @@ The second pass must compare every source sentence with its draft, fix omissions
 
 Omit `status` for ordinary translated prose; the merger defaults it to `translated`. Add `preserved` or `non_translatable` only when justified, and still provide non-empty target material. `basis` is required for every non-skipped unit. It must explain the concrete translation decision, not merely say "accurate translation." Mention relevant terminology, negation or scope, tables/caption panels, and protected citations/equations/numbers when present. A v2 response without the completed semantic review is rejected by the merger.
 
-Merge the current response as soon as it is complete:
+Merge every 2-3 completed responses with a single call. The merger applies all completed `batch-*.response.json` files at once, so merging after each batch separately only burns requests:
 
 ```bash
 python3 /skills/weekly-skill/scripts/merge_batches.py \
@@ -195,6 +215,8 @@ python3 /skills/weekly-skill/scripts/merge_batches.py \
   --batch-dir /app/work/translation-batches \
   --strict
 ```
+
+With `--strict` the merger exits `1` while any required unit is still pending. That is the normal state until the last batch is merged: read `merge-report.json` and confirm `errors` is empty, and do not treat the non-zero exit as a failure.
 
 Check the remaining count and the next response file after every merge:
 
@@ -239,6 +261,18 @@ Edit `/app/output/contract-results.json` from the case-specific scaffold. Each r
 If the source does not report a requested value, state `not reported by the supplied source` with the searched page or unit. Do not replace missing evidence with a guess.
 
 ### 6. Build evidence and deliver
+
+Right after the first merge, write a safety checkpoint so the case never ends with no result at all:
+
+```bash
+python3 /skills/weekly-skill/scripts/finalize_case.py \
+  --case-json /input/case.json \
+  --output-dir /app/output \
+  --contract-results /app/output/contract-results.json \
+  --checkpoint
+```
+
+`--checkpoint` keeps going when a quality gate fails and succeeds as long as a parseable `result.json` was written, so the shipped status is an honest `partial` rather than a missing deliverable. Rerun the finalizer without `--checkpoint` at the end; the final run overwrites the checkpoint artifacts.
 
 Run the complete finalizer:
 

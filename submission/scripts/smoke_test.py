@@ -769,6 +769,83 @@ def main() -> int:
             assert URL_OR_DOI.findall(text) == expected_links, (text, URL_OR_DOI.findall(text))
         checks.append("link extraction excludes sentence punctuation without changing the URL")
 
+        planner_dir = temp / "planner"
+        planner_dir.mkdir()
+        long_units = []
+        for index in range(200):
+            page = (index // 20) + 1
+            long_units.append(
+                {
+                    "id": f"p{page:03d}-b{(index % 20) + 1:03d}",
+                    "page": page,
+                    "kind": "body",
+                    "source_ref": f"p{page}-b{(index % 20) + 1}",
+                    "source": "A representative scientific sentence for batching. " * 4,
+                    "translation": "",
+                    "status": "pending",
+                    "notes": "",
+                    "basis": "",
+                }
+            )
+        write_json(
+            planner_dir / "translation.json",
+            {
+                "case_id": "planner-check",
+                "target_language": "zh-CN",
+                "scope": {"mode": "full"},
+                "units": long_units,
+            },
+        )
+        write_json(planner_dir / "glossary.json", {"terms": []})
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "prepare_batches.py"),
+                "--translation",
+                str(planner_dir / "translation.json"),
+                "--glossary",
+                str(planner_dir / "glossary.json"),
+                "--output-dir",
+                str(planner_dir / "batches"),
+            ]
+        )
+        plan_manifest = read_json(planner_dir / "batches" / "manifest.json")
+        plan = plan_manifest["budget_plan"]
+        assert plan["reason"] == "largest_safe_batch", plan
+        assert plan["max_units_per_batch"] == 24, plan
+        assert plan_manifest["batch_count"] == 9, plan_manifest["batch_count"]
+        assert plan["within_budget"] is True, plan
+        assert plan["projected_requests"] <= plan["request_budget"], plan
+        checks.append("request-budget planner fits a 200-unit paper inside 64 model requests")
+
+        checkpoint_dir = temp / "checkpoint"
+        checkpoint_dir.mkdir()
+        shutil.copy2(output_dir / "source-blocks.json", checkpoint_dir / "source-blocks.json")
+        shutil.copy2(output_dir / "glossary.json", checkpoint_dir / "glossary.json")
+        shutil.copy2(input_dir / "case.json", checkpoint_dir / "case.json")
+        partial_translation = read_json(output_dir / "translation.json")
+        for unit in partial_translation["units"][1:]:
+            unit["translation"] = ""
+            unit["status"] = "pending"
+            unit["basis"] = ""
+        write_json(checkpoint_dir / "translation.json", partial_translation)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "finalize_case.py"),
+                "--case-json",
+                str(checkpoint_dir / "case.json"),
+                "--output-dir",
+                str(checkpoint_dir),
+                "--checkpoint",
+            ]
+        )
+        checkpoint_result = read_json(checkpoint_dir / "result.json")
+        assert checkpoint_result["status"] == "partial", checkpoint_result["status"]
+        assert checkpoint_result["case_id"], checkpoint_result
+        assert read_json(checkpoint_dir / "finalize-report.json")["checkpoint"] is True
+        checks.append("mid-run checkpoint ships an honest partial result instead of nothing")
+
         benchmark_output = temp / "benchmark-evidence.json"
         run(
             [

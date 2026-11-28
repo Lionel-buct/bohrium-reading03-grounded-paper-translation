@@ -39,6 +39,15 @@ def main() -> int:
     parser.add_argument("--run-metadata", default=None)
     parser.add_argument("--summary", default=None)
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument(
+        "--checkpoint",
+        action="store_true",
+        help=(
+            "Mid-run safety delivery: keep going when a gate fails, and succeed as "
+            "long as a parseable result.json was written. Use it after the first "
+            "merged batch so the case always ships an honest partial result."
+        ),
+    )
     args = parser.parse_args()
 
     script_dir = Path(__file__).resolve().parent
@@ -166,6 +175,7 @@ def main() -> int:
         "status": "success"
         if all(step["returncode"] == 0 for step in steps)
         else "partial_or_failed",
+        "checkpoint": bool(args.checkpoint),
         "result_status": result_status,
         "contract_status": contract_status,
         "steps": steps,
@@ -175,6 +185,11 @@ def main() -> int:
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.checkpoint:
+        # A checkpoint exists so an incomplete run still ships a real result.
+        if not result_path.exists():
+            return 1
+        return 0
     return 0 if all(step["returncode"] == 0 for step in steps) else 1
 
 

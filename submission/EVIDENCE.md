@@ -1,6 +1,6 @@
 # Measured regression evidence
 
-This page records the reproducible local regression result for version `3.2.0`. It is method evidence only.
+This page records the reproducible local regression result for version `3.3.0`. It is method evidence only.
 
 ## What was measured
 
@@ -53,6 +53,17 @@ The result supports these implementation claims:
   and missing caption panels;
 - the production evidence report and regression runner use the same metric logic;
 - all measured corrected outputs pass the declared acceptance checks.
+
+The following cost and delivery safeguards are covered by `scripts/smoke_test.py`
+(eight further checks beyond the benchmark), not by the benchmark metrics above:
+
+- the batch planner sizes batches to the largest value that still fits one response and
+  reports `projected_batches`, `projected_requests`, and `within_budget` for the actual
+  document instead of assuming the 64-request budget is sufficient;
+- a 200-unit paper is planned as 9 batches with a projected request count inside the
+  budget, where a fixed 8-unit batch would have needed 25 batches;
+- `finalize_case.py --checkpoint` ships an honest `partial` `result.json` when the
+  translation is still incomplete, so an interrupted run is not an empty delivery.
 
 ## Limitations
 

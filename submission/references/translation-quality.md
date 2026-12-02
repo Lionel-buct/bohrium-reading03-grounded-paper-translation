@@ -23,6 +23,8 @@ The following conditions make `translation-check.json` fail:
 
 If `source-audit.json.workspace_warnings` reports a source hash or unit-ID mismatch, stop reusing the old translation. Regenerate only when safe, or migrate reviewed units by stable IDs and recheck them against the new source.
 
+Also read `job-state.json`. `invalidation.source_drift: true` means the current source identity no longer matches the translation. `evidence.stale_evidence` names any quality or delivery report produced before the latest translation, source-block, or result change; rerun those checks before using them as acceptance.
+
 ## Warning-level review
 
 Warnings require human review but do not by themselves prove mistranslation:

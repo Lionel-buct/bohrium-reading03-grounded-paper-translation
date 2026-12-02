@@ -10,6 +10,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from continuity_state import (
+    sha256_file,
+    translation_content_fingerprint,
+    write_state,
+)
+
 
 MATH_PATTERNS = [
     re.compile(r"\$\$.+?\$\$", re.DOTALL),
@@ -968,6 +974,12 @@ def main() -> int:
         "error_count": error_count,
         "warning_count": warning_count,
         "strict": args.strict,
+        "content_fingerprints": {
+            "source_blocks_sha256": sha256_file(Path(args.source_blocks)),
+            "translation_content_sha256": translation_content_fingerprint(
+                translation_document
+            ),
+        },
         "issues": issues,
         "metrics": {
             "basis_coverage": (
@@ -1014,6 +1026,8 @@ def main() -> int:
     target.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    inferred_batch_dir = output_dir.parent / "work" / "translation-batches"
+    write_state(output_dir, inferred_batch_dir)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if accepted else 1
 

@@ -18,6 +18,7 @@ from extract_document import (
     read_json,
     sha256_file,
 )
+from continuity_state import write_state
 
 
 CONTRACT_KEYS = {
@@ -548,6 +549,8 @@ def main() -> int:
     )
     if task_path.exists():
         (output_dir / "task.md").write_text(task_text, encoding="utf-8")
+
+    write_state(output_dir, work_dir / "translation-batches", "prepared")
 
     print(
         json.dumps(

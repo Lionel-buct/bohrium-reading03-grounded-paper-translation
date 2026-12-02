@@ -24,6 +24,7 @@ Evidence: `translation-evidence.json`, `benchmark-evidence.json`, `EVIDENCE.md`.
 ## Innovation gain - 15 points
 
 - [ ] New capability: stable page/block IDs, confirmed terminology lock, same-batch semantic review, source-drift rejection, and protected scientific tokens are executable checks.
+- [ ] Resumability: `job-state.json` preserves progress and one next action; stale evidence is invalidated after edits.
 - [ ] Method improvement: context-carrying batches preserve cross-page and cross-column continuity.
 - [ ] Innovation evidence: benchmark cases demonstrate terminology drift, evidence loss, and relation/negation failures; smoke tests additionally cover summary substitution, added numbers, table flattening, and lost caption panels.
 
@@ -33,6 +34,7 @@ Evidence: `scripts/`, `translation-check.json`, `benchmark-evidence.json`.
 
 - [ ] Invocation and usability: valid frontmatter, complete runbook, and explicit input/output paths.
 - [ ] Stability: source hashes, duplicate-unit rejection, pending-state rejection, batch merge checks, and repeatable smoke tests.
+- [ ] Recovery: `resume-brief.md` identifies the exact stop point, source drift, stale evidence, and next acceptance after interruption.
 - [ ] Exception handling: OCR fallback, page rendering, source drift, unreadable notation, partial delivery, and manual-review records.
 
 Evidence: `SKILL.md`, `README.md`, `scripts/prepare_case.py`, `scripts/merge_batches.py`, `references/failure-handling.md`.

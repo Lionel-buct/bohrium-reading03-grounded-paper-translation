@@ -2,7 +2,7 @@
 
 A portable scientific-translation workflow built for the Bohrium reading challenge. It turns an actual PDF, DOCX, or text paper into page-aware bilingual translation artifacts with controlled terminology, context-carrying long-document batches, same-batch semantic review, protected scientific tokens, case-contract validation, and measured evidence.
 
-Version: `3.3.0`
+Version: `3.4.0`
 
 ## What problem it solves
 
@@ -18,6 +18,8 @@ A general-purpose agent may produce fluent prose while dropping a citation, chan
 - low-cost verbatim preservation of bibliographic entries and pure equations;
 - all case-specific `output_contract` fields merged at the top level of `result.json`;
 - `success` only after quality, contract, evidence, and delivery gates pass;
+- persistent `job-state.json` and `resume-brief.md` for cross-session recovery;
+- hash-linked evidence invalidation when the source, translation, result, or contract changes;
 - objective quality metrics and optional fair baseline comparison without fabricated scores.
 
 ## Runtime requirements
@@ -53,6 +55,7 @@ submission/
     check_delivery.py
     contract_utils.py
     finalize_case.py
+    continuity_state.py
     smoke_test.py
     run_benchmark.py
   benchmarks/
@@ -68,6 +71,7 @@ submission/
     translation-quality.md
     rubric-evidence.md
     failure-handling.md
+    continuity-recovery.md
     SCORING-CHECKLIST.md
   examples/
     illustrative-case.json
@@ -106,6 +110,8 @@ python3 /skills/weekly-skill/scripts/prepare_case.py \
 ```
 
 Inspect `/app/output/case-brief.md`, `preparation.json`, `source-audit.json`, `contract-fields.json`, and `source-blocks.json`. The audit lists pages with missing or sparse text; render only those pages unless the task also requires broader figure inspection.
+
+Preparation also writes `job-state.json` and `resume-brief.md`. At the start of a resumed run, read the brief first and follow its single `next_action`; do not replay completed batches from chat history.
 
 If the PDF has no usable text layer, write one numbered OCR text file per page under `/app/work/ocr-pages` and rerun preparation with `--ocr-dir /app/work/ocr-pages`. OCR text then uses the same page IDs, terminology enforcement, and delivery checks as ordinary extraction. Inspect every page left in `source-audit.json.visual_review_queue`.
 
@@ -158,6 +164,8 @@ python3 /skills/weekly-skill/scripts/translation_status.py \
 
 The progress command returns `1` until all required units are present with a final status and basis, then `0`. `translation-progress.json.next_action` identifies the next response template or finalization step.
 
+`job-state.json` adds the cross-session view: source identity, completed and pending units, batch merge readiness, evidence fingerprints, invalidation flags, and one safe next action. A quality or delivery report is current only when its recorded fingerprint matches the files on disk.
+
 ### 5. Fill the case contract
 
 Edit `contract-results.json`. Every required field must contain actual case content. Use `not reported by the supplied source` with a page/unit reference when a requested item is absent; do not invent a value.
@@ -209,6 +217,8 @@ The finalizer returns non-zero unless every gate passes. Read `finalize-report.j
 | `glossary.md` | Human-reviewable terminology table |
 | `evidence-map.json` | Target segment to source-unit map |
 | `translation-progress.json` | Remaining-unit count, per-page completion, and next batch action |
+| `job-state.json` | Persistent stop point, source drift, batch state, evidence freshness, and one next action |
+| `resume-brief.md` | Human/agent recovery brief for a new session |
 | `translation-check.json` | Blocking quality checks |
 | `human-confirmation.md` | Warning-level semantic risks with source and target excerpts |
 | `translation-evidence.json` | Measured coverage, terminology, and protected-token metrics |
@@ -266,6 +276,8 @@ For a fair comparison, use the same source, glossary, case instruction, model, c
 - Return `partial` with a precise page/unit reason rather than guessing.
 - Save completed batches and merge-able work before the time or request budget ends.
 
+If `job-state.json` reports source drift or stale evidence, repair that condition before continuing. Source drift requires rerunning preparation and migrating only reviewed units by stable ID. Stale quality or delivery evidence requires rerunning the named check.
+
 See `references/failure-handling.md` for the full matrix.
 
 ## Testing
@@ -283,6 +295,9 @@ The smoke test checks:
 - context-carrying batches;
 - required same-batch semantic review before merge;
 - end-to-end finalization;
+- persistent state creation and cross-session next-action reporting;
+- invalidation of old quality and delivery evidence after a translation edit;
+- source-identity drift blocking reuse of stale translations;
 - page-level extraction auditing;
 - missing citation, changed or added number, summary substitution, table flattening, lost caption panel, missing basis, empty non-translatable units, source-preserving prose, and missing contract-field failures;
 - candidate-only terminology rejection;
@@ -309,6 +324,8 @@ Use [examples/illustrative-task.md](examples/illustrative-task.md) to see one in
 ## Limitations
 
 - OCR quality depends on the platform's OCR and source image quality.
+
+Continuity-inspired state may change after every meaningful step; its revision counter records that change. It is coordination metadata, not evidence of translation quality.
 - Automatic checks prove structural coverage and flag measurable semantic risks, but they do not prove literary elegance or resolve every referent, scope, or OCR ambiguity.
 - Table reconstruction from a text layer may require visual/manual review.
 - A numerical efficiency claim requires actual recorded run metadata.
@@ -317,6 +334,8 @@ Use [examples/illustrative-task.md](examples/illustrative-task.md) to see one in
 ## Maintenance
 
 - Keep the `SKILL.md` frontmatter name stable.
+
+The persistent-state model is adapted from Continuity v3.9.4 (MIT), without copying its workspace manager or runtime into the submission. See `references/continuity-recovery.md`.
 - Update `metadata.version` when the workflow or output schema changes.
 - Run `smoke_test.py` after script changes.
 - Keep runtime outputs out of the Skill bundle.

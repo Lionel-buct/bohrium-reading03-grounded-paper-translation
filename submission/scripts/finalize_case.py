@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from continuity_state import write_state
+
 
 def run_script(script: Path, args: list[str]) -> dict[str, Any]:
     process = subprocess.run(
@@ -159,6 +161,32 @@ def main() -> int:
             ],
         )
     )
+
+    inferred_batch_dir = output_dir.parent / "work" / "translation-batches"
+    try:
+        state = write_state(
+            output_dir,
+            inferred_batch_dir if inferred_batch_dir.exists() else None,
+        )
+        steps.append(
+            {
+                "script": "continuity_state.py",
+                "returncode": 0,
+                "stdout": json.dumps(
+                    {"phase": state.get("phase"), "revision": state.get("revision")}
+                ),
+                "stderr": "",
+            }
+        )
+    except Exception as exc:  # Keep the finalizer diagnostic instead of hiding a state failure.
+        steps.append(
+            {
+                "script": "continuity_state.py",
+                "returncode": 1,
+                "stdout": "",
+                "stderr": f"{type(exc).__name__}: {exc}",
+            }
+        )
 
     result_path = output_dir / "result.json"
     result_status = None

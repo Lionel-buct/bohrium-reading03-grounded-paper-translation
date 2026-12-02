@@ -173,7 +173,9 @@ The final result writer copies these fields to the top level of `result.json`. M
     "human_confirmation": "human-confirmation.md",
     "quality_report": "translation-check.json",
     "measurement_report": "translation-evidence.json",
-    "measurement_markdown": "translation-evidence.md"
+    "measurement_markdown": "translation-evidence.md",
+    "continuity_state": "job-state.json",
+    "resume_brief": "resume-brief.md"
   },
   "sources": [
     {"source_ref": "p.4 block 3", "page": 4, "target_segment": "t0012"}
@@ -215,6 +217,7 @@ The report contains:
 
 - `status`, `coverage`, `nonempty_translation_coverage`
 - error and warning counts
+- `content_fingerprints.source_blocks_sha256` and `content_fingerprints.translation_content_sha256`, which make stale acceptance evidence detectable
 - per-unit issues with an issue code and evidence
 - acceptance booleans
 - `metrics.basis_coverage`
@@ -239,3 +242,18 @@ The measurement report includes:
 - `not_measured` when time, request, baseline, or benchmark evidence is absent.
 
 Never replace `not_measured` with an estimate presented as observation.
+
+## job-state.json
+
+`job-state.json` is the persistent stop point. It contains:
+
+- `phase`, `revision`, and `continuity_origin`;
+- source SHA-256, content fingerprint, unit-ID match, and text match;
+- required, complete, and pending unit counts;
+- current batch templates, complete responses, and merge-ready responses;
+- quality and delivery evidence fingerprints;
+- output-contract completeness;
+- `invalidation.source_drift` and `evidence.stale_evidence`;
+- one `next_action` with `command`, `reason`, and `stop_condition`.
+
+`resume-brief.md` is the compact human-readable view of the same state. A result must not claim `success` when the source drifted, required units remain, or the current quality report fingerprint is stale.

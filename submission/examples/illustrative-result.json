@@ -26,7 +26,9 @@
     "human_confirmation": "human-confirmation.md",
     "quality_report": "translation-check.json",
     "measurement_report": "translation-evidence.json",
-    "measurement_markdown": "translation-evidence.md"
+    "measurement_markdown": "translation-evidence.md",
+    "continuity_state": "job-state.json",
+    "resume_brief": "resume-brief.md"
   },
   "sources": [
     {

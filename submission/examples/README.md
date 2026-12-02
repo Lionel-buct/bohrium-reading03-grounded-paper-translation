@@ -12,6 +12,8 @@ These files are a synthetic interface demonstration. They are not a formal compe
 
 The smoke test copies the source into an isolated directory, prepares and audits the case, initializes and batches translation work, requires the v2 semantic-review record, merges a source-preserving batch flow, finalizes the deliverables, and runs negative checks for a missing citation, changed or added number, summary substitution, table flattening, a lost caption panel, missing basis, empty non-translatable text, source-preserving prose, and missing contract fields. It also checks automatic reference/equation preservation and the published bundle limits.
 
+The same test verifies that `job-state.json` advances from `prepared` to `complete`, that a post-validation translation edit invalidates old quality and delivery evidence, and that a changed source identity moves the state to `stale_source`.
+
 Run from the Skill root:
 
 ```bash

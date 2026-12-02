@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from continuity_state import write_state
+
 from check_translation import (
     AUTHOR_YEAR_CITATION,
     BRACKET_CITATION,
@@ -453,6 +455,7 @@ def main() -> int:
         "request_budget_advice": budget_plan["advice"],
     }
     write_json(output_dir / "manifest.json", manifest)
+    write_state(Path(args.translation).parent, output_dir, "batched")
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
     return 0
 

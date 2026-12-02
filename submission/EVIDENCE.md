@@ -1,6 +1,6 @@
 # Measured regression evidence
 
-This page records the reproducible local regression result for version `3.3.0`. It is method evidence only.
+This page records the reproducible local regression result for version `3.4.0`. It is method evidence only.
 
 ## What was measured
 
@@ -55,7 +55,7 @@ The result supports these implementation claims:
 - all measured corrected outputs pass the declared acceptance checks.
 
 The following cost and delivery safeguards are covered by `scripts/smoke_test.py`
-(eight further checks beyond the benchmark), not by the benchmark metrics above:
+(additional checks beyond the benchmark), not by the benchmark metrics above:
 
 - the batch planner sizes batches to the largest value that still fits one response and
   reports `projected_batches`, `projected_requests`, and `within_budget` for the actual
@@ -64,6 +64,11 @@ The following cost and delivery safeguards are covered by `scripts/smoke_test.py
   budget, where a fixed 8-unit batch would have needed 25 batches;
 - `finalize_case.py --checkpoint` ships an honest `partial` `result.json` when the
   translation is still incomplete, so an interrupted run is not an empty delivery.
+- preparation, initialization, batch planning, merge, progress, quality, and finalization
+  refresh `job-state.json` and `resume-brief.md` without a separate model request;
+- editing a validated translation invalidates the old quality and delivery evidence;
+- changing the source identity moves the state to `stale_source` and blocks reuse of
+  the old translation as current evidence.
 
 ## Limitations
 

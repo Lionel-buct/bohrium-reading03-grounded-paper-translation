@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from continuity_state import write_state
+
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -194,6 +196,7 @@ def main() -> int:
         "translation": str(translation_path),
     }
     write_json(batch_dir / "merge-report.json", report)
+    write_state(translation_path.parent, batch_dir)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if not errors and not (args.strict and pending) else 1
 

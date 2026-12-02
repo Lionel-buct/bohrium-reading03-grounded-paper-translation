@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from continuity_state import write_state
+
 
 def read_json(path: Path, default: Any) -> Any:
     if not path.exists():
@@ -177,6 +179,7 @@ def main() -> int:
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    write_state(output_dir, Path(args.batch_dir))
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["status"] == "complete" else 1
 

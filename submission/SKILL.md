@@ -2,7 +2,7 @@
 name: grounded-paper-translation
 description: Translate and analyze scientific papers with page-level provenance, enforced terminology, bilingual alignment, long-document batching, same-batch semantic review, and preservation checks for citations, equations, numbers, units, tables, caption panels, and cross-references. Use for full-paper or selected-section translation, bilingual readers, terminology-controlled translation, translation QA, and source-grounded scientific reading. 文献翻译、双语对照、术语表、长文分段续译、引用与公式核验、科研论文阅读与译后检查。
 metadata:
-  version: "3.3.0"
+  version: "3.4.0"
 ---
 
 # Grounded Paper Translation
@@ -20,6 +20,7 @@ At runtime:
 - Keep the original `case_id`.
 - Put every case-specific `output_contract` field at the top level of `result.json`.
 - A full success is allowed only when quality, contract, artifact, and evidence checks pass.
+- Maintain `/app/output/job-state.json` and `/app/output/resume-brief.md`; they are the authoritative stop point, not chat history.
 - Use only evidence from the supplied files. Do not use an earlier case as a prepared answer.
 
 The platform budget is 64 model requests, 900 seconds, and 16384 tokens per response. Process the source incrementally: save valid partial work early, batch long documents, and reserve requests for terminology review and final validation.
@@ -35,6 +36,8 @@ Execution discipline:
 7. Run `finalize_case.py --checkpoint` once after the first merge so a valid partial `result.json` exists even if the run is cut short.
 8. Reserve the last requests for the final `finalize_case.py` and contract repair. Never spend them on optional rendering, prose polishing, or a baseline rerun.
 9. Do not run the authoring-only `smoke_test.py` or `check_bundle.py` during a scored case.
+
+Continuity rule: after every state-changing step, read `job-state.json.next_action` and `resume-brief.md`. If `invalidation.source_drift` is true or `evidence.stale_evidence` is non-empty, repair that condition before continuing.
 
 ## Scoring-first delivery
 
@@ -81,8 +84,12 @@ This extracts the primary document into stable page-aware units and writes:
 - `/app/output/contract-fields.json`
 - `/app/output/contract-results.json`
 - `/app/output/draft-result.template.json`
+- `/app/output/job-state.json`
+- `/app/output/resume-brief.md`
 
 Read `case-brief.md`, `contract-fields.json`, and `preparation.json` before translating. If several documents exist and the primary paper is ambiguous, rerun with `--source /input/<paper>` after inspecting the task.
+
+Read `resume-brief.md` at the start of a resumed session. It names the exact stop point, risks, evidence freshness, and one next action.
 
 Read `source-audit.json` next. If it lists `visual_review_queue` pages, render those pages before claiming full coverage. Do not render every page by default; visual review is needed for sparse text, scanned pages, tables, figures, and equations.
 
@@ -124,6 +131,8 @@ python3 /skills/weekly-skill/scripts/init_translation.py \
 ```
 
 This creates `/app/output/translation.json` and `/app/output/glossary.json`. Bibliographic entries after a References/Bibliography heading and pure equation units are retained verbatim with a concrete basis so requests stay focused on language-bearing prose. Confirm the relevant terms in `glossary.json` by setting `status` to `confirmed` and giving one fixed `target`. Candidates remain advisory; confirmed terms are enforced.
+
+Initialization refreshes `job-state.json`. Its source fingerprint binds the translation to the extracted units; do not continue if `invalidation.source_drift` becomes true.
 
 If the source contains repeated technical terms, a glossary made only of `candidate` entries is a blocking error, not a completed terminology step. Confirm each relevant term with a source-grounded target; mark clear false positives `rejected`. Candidate-only terminology cannot produce `success`.
 
@@ -229,6 +238,8 @@ python3 /skills/weekly-skill/scripts/translation_status.py \
 
 The command returns `1` while work remains and `0` only when every required unit has target text, a final status, and a basis. Read `/app/output/translation-progress.json`; complete `next_action` before starting another response.
 
+Read `translation-progress.json.next_action` for batch mechanics and `job-state.json.next_action` for the single safe cross-session step. If quality or delivery evidence is listed as stale, rerun the corresponding check instead of citing the old pass.
+
 Use these statuses:
 
 - `translated`: translated and reviewed.
@@ -301,6 +312,7 @@ The finalizer runs:
 3. `build_evidence_report.py`
 4. `write_result.py`
 5. `check_delivery.py`
+6. continuity-state refresh inside the finalizer
 
 Expected outputs include:
 
@@ -312,6 +324,8 @@ Expected outputs include:
 - `evidence-map.json`: target segment to source-unit mapping.
 - `translation-progress.json`: remaining units, per-page completion, and next batch action.
 - `translation-check.json`: hard quality gates.
+- `job-state.json`: source identity, progress, batch state, evidence freshness, invalidation flags, and one next action.
+- `resume-brief.md`: concise cross-session handoff with stop point, files to read, risks, and acceptance.
 - `human-confirmation.md`: actionable warning list with source/target excerpts for semantic risks.
 - `translation-evidence.json` and `.md`: measured quality metrics and optional baseline delta.
 - `result.json`: status, sources, uncertainties, contract fields, and artifact paths.
@@ -338,6 +352,7 @@ A successful package has:
 - a non-empty value for every required case-specific contract field;
 - clean and bilingual deliverables plus a glossary and evidence map;
 - measured evidence without invented benchmark values;
+- no source drift, stale quality/delivery fingerprints, or pending units in `job-state.json`;
 - `result.json -> status` equal to `success` only after every gate passes.
 
 The quality checker treats missing numbers, units, citations, math, and cross-references as errors. Added numbers, sentence-count collapse, summary-like compression, table flattening, weak negation/hedging/relation cues, and missing caption panels are review warnings. Fix them before release unless the bilingual source/target review justifies retaining them; record the residual item honestly.
@@ -354,6 +369,9 @@ The quality checker treats missing numbers, units, citations, math, and cross-re
 - If a source is incomplete, contradictory, mixed-language, or lacks a requested item, return `partial` with page/unit-level reasons.
 - If the target language is unspecified, follow the case contract, then `task.md`, then `target_language` in the source metadata.
 - If baseline or timing is unavailable, report `not_measured`; never fabricate a comparison.
+- If `job-state.json` reports `stale_source`, rerun preparation and migrate only reviewed units by stable ID; never silently reuse the old translation.
+- If `stale_evidence` is non-empty, rerun the named quality or delivery check before using its result.
+- After an interruption, resume from `resume-brief.md.next_action` rather than repeating completed batches.
 
 ## Reference files
 
@@ -363,6 +381,7 @@ Run `python3 /skills/weekly-skill/scripts/check_bundle.py --root /skills/weekly-
 - [output-schema.md](references/output-schema.md): aligned unit, glossary, result, and contract formats.
 - [rubric-evidence.md](references/rubric-evidence.md): scoring-dimension mapping and fair comparison protocol.
 - [failure-handling.md](references/failure-handling.md): degradation and escalation matrix.
+- [continuity-recovery.md](references/continuity-recovery.md): state schema, source-drift invalidation, stale-evidence rules, and safe resume protocol.
 - [SCORING-CHECKLIST.md](references/SCORING-CHECKLIST.md): point-by-point delivery checklist aligned to the public rubric.
 - [benchmark-evidence.json](benchmark-evidence.json), [EVIDENCE.md](EVIDENCE.md), and `benchmarks/`: reproducible regression evidence, not official scores.
 - [GITHUB_URL.txt](GITHUB_URL.txt): verified public repository and submission path, when published.

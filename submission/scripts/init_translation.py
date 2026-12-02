@@ -10,6 +10,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from continuity_state import write_state
+
 
 STOPWORDS = {
     "a",
@@ -301,6 +303,10 @@ def main() -> int:
     glossary_path.write_text(
         json.dumps(glossary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+
+    if target == output_dir / "translation.json":
+        inferred_batch_dir = output_dir.parent / "work" / "translation-batches"
+        write_state(output_dir, inferred_batch_dir, "initialized")
 
     print(
         json.dumps(

@@ -191,6 +191,12 @@ def main() -> int:
             "human_confirmation": (
                 "human-confirmation.md" if human_confirmation_path.exists() else None
             ),
+            "continuity_state": (
+                "job-state.json" if (output_dir / "job-state.json").is_file() else None
+            ),
+            "resume_brief": (
+                "resume-brief.md" if (output_dir / "resume-brief.md").is_file() else None
+            ),
         },
         "sources": sources,
         "change_records": changes,

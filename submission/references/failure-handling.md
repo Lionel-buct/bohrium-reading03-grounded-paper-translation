@@ -23,6 +23,9 @@ The Skill must degrade honestly. A partial, traceable result is better than a co
 | Cross-reference mismatch | `cross_reference_not_preserved` | Restore identifier and target label | unit ID and source anchor |
 | Confirmed term absent | `glossary_term_missing` | Apply confirmed target or revise glossary only with evidence | term, unit, decision |
 | Source changes after extraction | `source-audit.json.workspace_warnings` hash or unit-ID mismatch | Rerun extraction; use `--force` only in a fresh/disposable workspace, or migrate reviewed units by stable ID | old/new hash and migration decision |
+| Continuity state reports source drift | `job-state.json.invalidation.source_drift` | Stop reuse of the old translation; rerun preparation and migrate only reviewed units by stable ID | old/new source hash, unit-ID match, migration decision |
+| Quality evidence changed after validation | `job-state.json.evidence.stale_evidence` includes `translation-check` | Rerun `check_translation.py` or the finalizer before citing the report | current translation fingerprint and report fingerprint |
+| Delivery evidence changed after validation | `job-state.json.evidence.stale_evidence` includes `delivery-check` | Rerun `finalize_case.py`; do not deliver against an old result hash | current result hash and delivery fingerprint |
 | Batch source drift | exact source comparison | Reject merge for that unit; regenerate batch | batch file and unit ID |
 | Missing semantic review | v2 batch response has no completed review record | Re-read the source and corrected draft, complete all six checks, and set `review.completed` to true | batch ID and review record |
 | Prose marked non-translatable | target-language and content checks | Translate the prose, or retain and flag only genuinely non-language notation | unit ID and retained source notation |
@@ -58,7 +61,8 @@ Record the exact page, block, unit ID, and requested decision so another user ca
 When time or requests run out:
 
 1. Preserve `source-blocks.json`, glossary, and all completed unit translations.
-2. Merge only source-drift-free batches.
-3. Run `finalize_case.py` so the package records gaps honestly.
-4. Keep `result.json.status` as `partial`.
-5. State the remaining pages/units and the next concrete action in `status_reason`.
+2. Preserve `job-state.json` and `resume-brief.md` so the next session knows the exact stop point.
+3. Merge only source-drift-free batches.
+4. Run `finalize_case.py` so the package records gaps honestly.
+5. Keep `result.json.status` as `partial`.
+6. State the remaining pages/units and the next concrete action in `status_reason`.

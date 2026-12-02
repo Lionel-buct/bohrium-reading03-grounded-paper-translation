@@ -91,6 +91,12 @@ def main() -> int:
         source_audit = read_json(output_dir / "source-audit.json")
         assert source_audit["unit_count"] == 6, source_audit
         assert source_audit["page_count"] == 1, source_audit
+        prepared_state = read_json(output_dir / "job-state.json")
+        assert prepared_state["phase"] == "prepared", prepared_state
+        assert prepared_state["progress"]["pending_units"] == 6, prepared_state
+        assert prepared_state["invalidation"]["source_drift"] is False, prepared_state
+        assert "init_translation.py" in prepared_state["next_action"]["command"], prepared_state
+        assert (output_dir / "resume-brief.md").stat().st_size > 0
         checks.append("case preparation extracted six units and discovered the output contract")
 
         run(
@@ -161,7 +167,60 @@ def main() -> int:
         assert result["translation_summary"], result
         assert result["terminology_decisions"], result
         assert (output_dir / "glossary.md").stat().st_size > 0
+        completed_state = read_json(output_dir / "job-state.json")
+        assert completed_state["phase"] == "complete", completed_state
+        assert completed_state["progress"]["complete"] is True, completed_state
+        assert completed_state["evidence"]["translation_check"][
+            "valid_for_current_work"
+        ] is True, completed_state
+        assert completed_state["evidence"]["delivery_check"][
+            "valid_for_current_work"
+        ] is True, completed_state
+        assert result["artifacts"]["continuity_state"] == "job-state.json", result
+        assert result["artifacts"]["resume_brief"] == "resume-brief.md", result
+        assert "Phase: `complete`" in (output_dir / "resume-brief.md").read_text(
+            encoding="utf-8"
+        )
         checks.append("end-to-end package passes quality, contract, and delivery gates")
+
+        stale_dir = temp / "continuity-stale"
+        shutil.copytree(output_dir, stale_dir)
+        stale_translation = read_json(stale_dir / "translation.json")
+        stale_translation["units"][1]["translation"] += " Revised after validation."
+        write_json(stale_dir / "translation.json", stale_translation)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "continuity_state.py"),
+                "--output-dir",
+                str(stale_dir),
+                "--quiet",
+            ]
+        )
+        stale_state = read_json(stale_dir / "job-state.json")
+        assert stale_state["phase"] != "complete", stale_state
+        assert "translation-check" in stale_state["evidence"]["stale_evidence"], stale_state
+        assert "delivery-check" in stale_state["evidence"]["stale_evidence"], stale_state
+        checks.append("editing a validated translation invalidates old quality and delivery evidence")
+
+        drift_dir = temp / "continuity-source-drift"
+        shutil.copytree(output_dir, drift_dir)
+        drifted_source = read_json(drift_dir / "source-blocks.json")
+        drifted_source["source_sha256"] = "source-changed-after-review"
+        write_json(drift_dir / "source-blocks.json", drifted_source)
+        run(
+            [
+                sys.executable,
+                str(SCRIPTS / "continuity_state.py"),
+                "--output-dir",
+                str(drift_dir),
+                "--quiet",
+            ]
+        )
+        drift_state = read_json(drift_dir / "job-state.json")
+        assert drift_state["phase"] == "stale_source", drift_state
+        assert drift_state["invalidation"]["source_drift"] is True, drift_state
+        checks.append("a changed source identity blocks reuse of old translation evidence")
 
         bad_translation = read_json(EXAMPLES / "illustrative-translation.json")
         bad_translation["units"][1]["translation"] = bad_translation["units"][1][

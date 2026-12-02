@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from contract_utils import validate_contract_fields
+from continuity_state import translation_content_fingerprint
 
 
 def read_json(path: Path, default: Any) -> Any:
@@ -125,6 +126,8 @@ def main() -> int:
         "measurement_markdown",
         "glossary_markdown",
         "human_confirmation",
+        "continuity_state",
+        "resume_brief",
     }
     for name in required_artifacts:
         if not artifacts.get(name):
@@ -250,6 +253,81 @@ def main() -> int:
                     "The source document changed after extraction.",
                 )
 
+    continuity = read_json(output_dir / "job-state.json", {})
+    translation_document = read_json(output_dir / "translation.json", {})
+    current_translation_hash = translation_content_fingerprint(translation_document)
+    current_source_blocks_hash = (
+        sha256_file(output_dir / "source-blocks.json")
+        if (output_dir / "source-blocks.json").is_file()
+        else None
+    )
+    if not isinstance(continuity, dict) or not continuity:
+        add_issue(
+            issues,
+            "error",
+            "continuity_state_missing",
+            "job-state.json is missing or invalid.",
+        )
+    else:
+        if continuity.get("schema_version") != "translation-continuity/v1":
+            add_issue(
+                issues,
+                "error",
+                "continuity_schema_invalid",
+                "job-state.json must use the translation-continuity/v1 schema.",
+            )
+        if expected_case_id and continuity.get("case_id") != expected_case_id:
+            add_issue(
+                issues,
+                "error",
+                "continuity_case_mismatch",
+                "job-state.json case_id must match the case.",
+            )
+        if continuity.get("invalidation", {}).get("source_drift") is True:
+            add_issue(
+                issues,
+                "error",
+                "continuity_source_drift",
+                "Continuity state reports source drift; existing translations must not be delivered as current.",
+            )
+        recorded_translation_hash = continuity.get("evidence", {}).get(
+            "translation_content_sha256"
+        )
+        if recorded_translation_hash != current_translation_hash:
+            add_issue(
+                issues,
+                "error",
+                "continuity_translation_stale",
+                "job-state.json does not describe the current translation.",
+            )
+        recorded_source_blocks_hash = continuity.get("evidence", {}).get(
+            "source_blocks_sha256"
+        )
+        if recorded_source_blocks_hash != current_source_blocks_hash:
+            add_issue(
+                issues,
+                "error",
+                "continuity_source_blocks_stale",
+                "job-state.json does not describe the current source extraction.",
+            )
+        if result_status == "success":
+            if continuity.get("progress", {}).get("complete") is not True:
+                add_issue(
+                    issues,
+                    "error",
+                    "continuity_progress_overstated",
+                    "result.json claims success while continuity state still has pending units.",
+                )
+            if continuity.get("evidence", {}).get("translation_check", {}).get(
+                "valid_for_current_work"
+            ) is not True:
+                add_issue(
+                    issues,
+                    "error",
+                    "continuity_quality_evidence_stale",
+                    "result.json claims success with stale quality evidence.",
+                )
+
     contract_validation = validate_contract_fields(case, result)
     for field in contract_validation["missing_fields"]:
         add_issue(
@@ -284,6 +362,13 @@ def main() -> int:
         "schema_version": "delivery-check/v1",
         "case_id": expected_case_id,
         "status": "success" if final_error_count == 0 else "failed",
+        "translation_content_sha256": current_translation_hash,
+        "source_blocks_sha256": current_source_blocks_hash,
+        "result_sha256": (
+            sha256_file(output_dir / "result.json")
+            if (output_dir / "result.json").is_file()
+            else None
+        ),
         "declared_artifacts": declared,
         "error_count": final_error_count,
         "warning_count": warning_count,
